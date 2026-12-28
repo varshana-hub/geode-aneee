@@ -41,17 +41,82 @@
     baseWind: 3.2,
     quartz: 0,
     resonance: 0,
-    rotorAngle: 0,
-    angularVelocity: 0.8,
     pulseFlash: 0,
     particles: [],
     motes: [],
+    chuteA: 0, // Resonance Core
+    chuteB: 0, // Forge Vault
   };
 
   const center = {
     x: ARENA.x + ARENA.width / 2,
     y: ARENA.y + ARENA.height / 2 + 12,
   };
+
+  const floorY = ARENA.y + ARENA.height - 48;
+
+  // Multiple wind towers inside the playable arena, each with a quartz-facet anemometer.
+  const towers = [
+    {
+      id: "T-1",
+      x: ARENA.x + ARENA.width * 0.22,
+      hubY: floorY - 128,
+      armLength: 38,
+      cupCount: 3,
+      rotorAngle: 0.4,
+      angularVelocity: 0.7,
+      windFactor: 0.92,
+      hue: "cyan",
+    },
+    {
+      id: "T-2",
+      x: ARENA.x + ARENA.width * 0.5,
+      hubY: floorY - 182,
+      armLength: 48,
+      cupCount: 4,
+      rotorAngle: 1.1,
+      angularVelocity: 0.95,
+      windFactor: 1.15,
+      hue: "violet",
+    },
+    {
+      id: "T-3",
+      x: ARENA.x + ARENA.width * 0.78,
+      hubY: floorY - 142,
+      armLength: 40,
+      cupCount: 3,
+      rotorAngle: 2.3,
+      angularVelocity: 0.78,
+      windFactor: 1.0,
+      hue: "amber",
+    },
+  ];
+
+  // Two competing output chutes at the bottom of the arena.
+  const chutes = [
+    {
+      id: "A",
+      label: "RESONANCE CORE",
+      x: ARENA.x + ARENA.width * 0.3,
+      y: ARENA.y + ARENA.height - 4,
+      width: 142,
+      height: 36,
+      color: "#7ce8ff",
+      glow: "rgba(124, 232, 255, 0.28)",
+      bg: "#0e2233",
+    },
+    {
+      id: "B",
+      label: "FORGE VAULT",
+      x: ARENA.x + ARENA.width * 0.7,
+      y: ARENA.y + ARENA.height - 4,
+      width: 142,
+      height: 36,
+      color: "#f6c177",
+      glow: "rgba(246, 193, 119, 0.26)",
+      bg: "#2b2013",
+    },
+  ];
 
   // Deterministic pseudo-random helper so rock & crystal layouts stay stable.
   function mulberry32(seed) {
@@ -212,14 +277,22 @@
       Math.cos(state.elapsed * 0.23) * 0.4;
     state.windSpeed += (targetWind - state.windSpeed) * Math.min(dt * 0.9, 1);
 
-    // Rotor spin follows wind speed smoothly.
-    const targetOmega = state.windSpeed * 0.42;
-    state.angularVelocity += (targetOmega - state.angularVelocity) * Math.min(dt * 3, 1);
-    state.rotorAngle += state.angularVelocity * dt;
+    // Spin each tower's rotor proportionally to its local wind exposure.
+    let totalOmega = 0;
+    for (const tower of towers) {
+      const localWind = state.windSpeed * tower.windFactor;
+      const targetOmega = localWind * 0.48;
+      tower.angularVelocity += (targetOmega - tower.angularVelocity) * Math.min(dt * 3, 1);
+      tower.rotorAngle += tower.angularVelocity * dt;
+      totalOmega += tower.angularVelocity;
+    }
 
-    // Basic resource accumulation.
-    state.quartz += state.angularVelocity * 0.9 * dt;
+    // Basic resource accumulation split between the two competing chutes.
+    const quartzGain = totalOmega * 0.38 * dt;
+    state.quartz += quartzGain;
     state.resonance += Math.max(0, state.windSpeed - 2.5) * 0.18 * dt;
+    state.chuteA += quartzGain * 0.55;
+    state.chuteB += quartzGain * 0.45;
 
     // Decay gust flash.
     state.pulseFlash = Math.max(0, state.pulseFlash - dt * 2.5);
@@ -583,107 +656,177 @@
     ctx.restore();
   }
 
-  function drawAnemometer() {
-    ctx.save();
-    ctx.translate(center.x, center.y);
+  function drawTowers() {
+    for (const tower of towers) {
+      const palette = getCrystalPalette(tower.hue);
+      const mastHeight = floorY - tower.hubY;
 
-    // Subtle ground glow beneath the anemometer pedestal.
-    const floorGlow = ctx.createRadialGradient(0, 148, 8, 0, 148, 120);
-    floorGlow.addColorStop(0, "rgba(124, 232, 255, 0.20)");
-    floorGlow.addColorStop(1, "rgba(124, 232, 255, 0)");
-    ctx.fillStyle = floorGlow;
-    ctx.beginPath();
-    ctx.ellipse(0, 148, 120, 22, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Pulse aura when a gust is triggered.
-    if (state.pulseFlash > 0) {
-      const auraRadius = 88 + (1 - state.pulseFlash) * 72;
-      ctx.strokeStyle = `rgba(124, 232, 255, ${state.pulseFlash * 0.5})`;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(0, 0, auraRadius, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-
-    // Mounting pedestal.
-    ctx.strokeStyle = "#486187";
-    ctx.lineWidth = 6;
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(0, 138);
-    ctx.stroke();
-
-    ctx.fillStyle = "#1c2a40";
-    ctx.strokeStyle = "#52719e";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(-44, 152);
-    ctx.lineTo(44, 152);
-    ctx.lineTo(24, 132);
-    ctx.lineTo(-24, 132);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Rotating quartz-facet arms.
-    ctx.rotate(state.rotorAngle);
-    const armCount = 4;
-    const armLength = 100;
-
-    for (let i = 0; i < armCount; i++) {
       ctx.save();
-      ctx.rotate((i * Math.PI * 2) / armCount);
+      ctx.translate(tower.x, tower.hubY);
 
-      // Arm strut.
-      ctx.strokeStyle = "#8aa5cc";
-      ctx.lineWidth = 3;
+      // Subtle floor glow beneath the tower base.
+      const floorGlow = ctx.createRadialGradient(0, mastHeight + 4, 6, 0, mastHeight + 4, 62);
+      floorGlow.addColorStop(0, palette.glow);
+      floorGlow.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = floorGlow;
+      ctx.beginPath();
+      ctx.ellipse(0, mastHeight + 4, 62, 13, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Pulse aura when a gust is triggered.
+      if (state.pulseFlash > 0) {
+        const auraRadius = tower.armLength + (1 - state.pulseFlash) * 44;
+        ctx.strokeStyle = `rgba(124, 232, 255, ${state.pulseFlash * 0.42})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, auraRadius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Tower mast & cross-bracing.
+      ctx.strokeStyle = "#486187";
+      ctx.lineWidth = 4;
       ctx.beginPath();
       ctx.moveTo(0, 0);
-      ctx.lineTo(armLength, 0);
+      ctx.lineTo(0, mastHeight);
       ctx.stroke();
 
-      // Quartz facet cup at the end of the arm.
-      ctx.translate(armLength, 0);
-      ctx.fillStyle = "rgba(124, 232, 255, 0.30)";
-      ctx.strokeStyle = "#9ef3ff";
+      ctx.strokeStyle = "rgba(138, 165, 204, 0.35)";
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.moveTo(-10, -18);
-      ctx.lineTo(18, -6);
-      ctx.lineTo(10, 18);
-      ctx.lineTo(-14, 10);
+      ctx.moveTo(-12, mastHeight - 8);
+      ctx.lineTo(0, 18);
+      ctx.lineTo(12, mastHeight - 8);
+      ctx.stroke();
+
+      // Faceted stone/steel pedestal base.
+      ctx.fillStyle = "#1c2a40";
+      ctx.strokeStyle = "#52719e";
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(-28, mastHeight + 8);
+      ctx.lineTo(28, mastHeight + 8);
+      ctx.lineTo(16, mastHeight - 10);
+      ctx.lineTo(-16, mastHeight - 10);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
-      // Inner facet highlight.
-      ctx.fillStyle = "rgba(183, 148, 246, 0.36)";
+      // Tower ID label on the pedestal.
+      ctx.fillStyle = "rgba(230, 238, 248, 0.85)";
+      ctx.font = "600 10px 'Segoe UI', system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(tower.id, 0, mastHeight + 22);
+
+      // Rotating quartz-facet cup rotor.
+      ctx.save();
+      ctx.rotate(tower.rotorAngle);
+      for (let i = 0; i < tower.cupCount; i++) {
+        ctx.save();
+        ctx.rotate((i * Math.PI * 2) / tower.cupCount);
+
+        // Rotor arm strut.
+        ctx.strokeStyle = "#8aa5cc";
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(tower.armLength, 0);
+        ctx.stroke();
+
+        // Faceted quartz anemometer cup.
+        ctx.translate(tower.armLength, 0);
+        ctx.fillStyle = palette.body;
+        ctx.strokeStyle = palette.edge;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(-7, -11);
+        ctx.lineTo(10, -4);
+        ctx.lineTo(6, 11);
+        ctx.lineTo(-9, 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Lit inner facet.
+        ctx.fillStyle = palette.light;
+        ctx.beginPath();
+        ctx.moveTo(-2, -6);
+        ctx.lineTo(7, -2);
+        ctx.lineTo(1, 6);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.restore();
+      }
+      ctx.restore();
+
+      // Center crystal hub.
+      const hubGrad = ctx.createRadialGradient(-3, -3, 1, 0, 0, 14);
+      hubGrad.addColorStop(0, "#f2fdff");
+      hubGrad.addColorStop(0.55, palette.edge);
+      hubGrad.addColorStop(1, "#3f3278");
+      ctx.fillStyle = hubGrad;
       ctx.beginPath();
-      ctx.moveTo(-4, -10);
-      ctx.lineTo(12, -3);
-      ctx.lineTo(2, 10);
-      ctx.closePath();
+      ctx.arc(0, 0, 11, 0, Math.PI * 2);
       ctx.fill();
+      ctx.strokeStyle = palette.edge;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
 
       ctx.restore();
     }
+  }
 
-    // Center crystal hub.
-    const hubGrad = ctx.createRadialGradient(-4, -4, 2, 0, 0, 22);
-    hubGrad.addColorStop(0, "#eefcff");
-    hubGrad.addColorStop(0.5, "#7ce8ff");
-    hubGrad.addColorStop(1, "#503e94");
-    ctx.fillStyle = hubGrad;
-    ctx.beginPath();
-    ctx.arc(0, 0, 18, 0, Math.PI * 2);
-    ctx.fill();
+  function drawChutes() {
+    for (const chute of chutes) {
+      const left = chute.x - chute.width / 2;
+      const top = chute.y - chute.height;
+      const count = chute.id === "A" ? Math.floor(state.chuteA) : Math.floor(state.chuteB);
 
-    ctx.strokeStyle = "#d0f6ff";
-    ctx.lineWidth = 2;
-    ctx.stroke();
+      ctx.save();
 
-    ctx.restore();
+      // Soft upward glow radiating from the chute opening.
+      const glow = ctx.createRadialGradient(chute.x, chute.y - 6, 8, chute.x, chute.y - 6, 76);
+      glow.addColorStop(0, chute.glow);
+      glow.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.ellipse(chute.x, chute.y - 8, 76, 26, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Trapezoid hopper/chute body.
+      ctx.fillStyle = chute.bg;
+      ctx.strokeStyle = chute.color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(left - 10, top);
+      ctx.lineTo(left + chute.width + 10, top);
+      ctx.lineTo(left + chute.width - 10, chute.y + 8);
+      ctx.lineTo(left + 10, chute.y + 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Inner intake slot line.
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.25)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(left + 4, top + 6);
+      ctx.lineTo(left + chute.width - 4, top + 6);
+      ctx.stroke();
+
+      // Chute destination label & counter.
+      ctx.fillStyle = chute.color;
+      ctx.font = "700 10px 'Segoe UI', system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(chute.label, chute.x, top + 20);
+
+      ctx.fillStyle = "#e6eef8";
+      ctx.font = "600 12px 'Segoe UI', system-ui, sans-serif";
+      ctx.fillText(`${count}`, chute.x, top + 34);
+
+      ctx.restore();
+    }
   }
 
   function drawCanvasOverlay() {
@@ -730,7 +873,8 @@
     drawArenaInterior();
     drawCrystalFormations();
     drawArenaBoundary();
-    drawAnemometer();
+    drawTowers();
+    drawChutes();
     drawCanvasOverlay();
     updateHud();
 
