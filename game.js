@@ -46,7 +46,7 @@
     motes: [],
     chuteA: 0, // Resonance Core
     chuteB: 0, // Forge Vault
-    selectedTowerIndex: 1, // Default to center tower (T-2)
+    selectedTowerIndex: 0, // Default to Node 1 (T-1)
   };
 
   // Track held keys for smooth continuous angle adjustments.
@@ -59,52 +59,39 @@
 
   const floorY = ARENA.y + ARENA.height - 48;
 
-  // Multiple wind towers inside the playable arena, each with a quartz-facet anemometer.
+  // Level 1: two connected wind nodes inside the playable arena.
   const towers = [
     {
-      id: "T-1",
-      x: ARENA.x + ARENA.width * 0.22,
-      hubY: floorY - 128,
-      armLength: 38,
+      id: "NODE 1",
+      x: ARENA.x + ARENA.width * 0.3,
+      hubY: floorY - 160,
+      armLength: 48,
       cupCount: 3,
       rotorAngle: 0.4,
-      pitchAngle: -0.35, // radians (-1.05..+1.05): negative favors left chute, positive favors right
-      targetPitchAngle: -0.35,
-      angularVelocity: 0.7,
-      windFactor: 0.92,
-      windSpeed: 3.0,
+      pitchAngle: 0.0, // radians (-1.05..+1.05): negative favors left chute, positive boosts Node 2 & right chute
+      targetPitchAngle: 0.0,
+      angularVelocity: 0.8,
+      windFactor: 1.0,
+      windSpeed: 3.2,
       outflowSpeed: 2.6,
+      transferRatio: 0.8,
       hue: "cyan",
     },
     {
-      id: "T-2",
-      x: ARENA.x + ARENA.width * 0.5,
-      hubY: floorY - 182,
+      id: "NODE 2",
+      x: ARENA.x + ARENA.width * 0.7,
+      hubY: floorY - 160,
       armLength: 48,
       cupCount: 4,
       rotorAngle: 1.1,
       pitchAngle: 0.0,
       targetPitchAngle: 0.0,
-      angularVelocity: 0.95,
-      windFactor: 1.15,
-      windSpeed: 3.7,
-      outflowSpeed: 3.1,
+      angularVelocity: 0.85,
+      windFactor: 1.05,
+      windSpeed: 3.4,
+      outflowSpeed: 2.8,
+      transferRatio: 0.8,
       hue: "violet",
-    },
-    {
-      id: "T-3",
-      x: ARENA.x + ARENA.width * 0.78,
-      hubY: floorY - 142,
-      armLength: 40,
-      cupCount: 3,
-      rotorAngle: 2.3,
-      pitchAngle: 0.35,
-      targetPitchAngle: 0.35,
-      angularVelocity: 0.78,
-      windFactor: 1.0,
-      windSpeed: 3.2,
-      outflowSpeed: 2.7,
-      hue: "amber",
     },
   ];
 
@@ -309,8 +296,6 @@
       selectTower(0);
     } else if (event.key === "2") {
       selectTower(1);
-    } else if (event.key === "3") {
-      selectTower(2);
     } else if (event.code === "Tab") {
       event.preventDefault();
       selectTower(state.selectedTowerIndex + 1);
@@ -910,15 +895,30 @@
       ctx.fill();
       ctx.stroke();
 
-      // Tower ID label and live wind-speed indicator on the pedestal.
-      ctx.fillStyle = "rgba(230, 238, 248, 0.9)";
-      ctx.font = "600 10px 'Segoe UI', system-ui, sans-serif";
+      // Tower ID label, numerical wind speed, and live wind-speed gauge bar on the pedestal.
+      ctx.fillStyle = "rgba(230, 238, 248, 0.92)";
+      ctx.font = "700 10px 'Segoe UI', system-ui, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(tower.id, 0, mastHeight + 21);
+      ctx.fillText(tower.id, 0, mastHeight + 20);
+
+      const gaugeW = 92;
+      const gaugeH = 7;
+      const gaugeX = -gaugeW / 2;
+      const gaugeY = mastHeight + 25;
+      const fillRatio = Math.max(0.05, Math.min(1, tower.windSpeed / 12));
+
+      ctx.fillStyle = "rgba(10, 15, 24, 0.85)";
+      ctx.strokeStyle = "rgba(142, 163, 190, 0.35)";
+      ctx.lineWidth = 1;
+      ctx.fillRect(gaugeX, gaugeY, gaugeW, gaugeH);
+      ctx.strokeRect(gaugeX, gaugeY, gaugeW, gaugeH);
+
+      ctx.fillStyle = palette.edge;
+      ctx.fillRect(gaugeX + 1, gaugeY + 1, (gaugeW - 2) * fillRatio, gaugeH - 2);
 
       ctx.fillStyle = palette.edge;
       ctx.font = "600 10px 'Segoe UI', system-ui, sans-serif";
-      ctx.fillText(`${tower.windSpeed.toFixed(1)} m/s`, 0, mastHeight + 34);
+      ctx.fillText(`${tower.windSpeed.toFixed(1)} m/s`, 0, gaugeY + 19);
 
       // Rotating quartz-facet cup rotor.
       ctx.save();
@@ -1041,7 +1041,7 @@
     ctx.font = "600 12px 'Segoe UI', system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.fillText(
-      "CLICK ROTOR TO SELECT  •  A/D OR ←/→ ADJUST ANGLE  •  1-3 / TAB SWITCH  •  SPACE GUST",
+      "LEVEL 1: 2-NODE SYSTEM  •  CLICK OR 1-2 / TAB TO SELECT  •  A/D OR ←/→ ANGLE  •  SPACE GUST",
       center.x,
       ARENA.y - 16
     );
