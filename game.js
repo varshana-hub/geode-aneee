@@ -382,10 +382,50 @@
     state.motes.push(createMote());
   }
 
+  // Lightweight Web Audio API synthesizer for crystalline sound effects.
+  let audioCtx = null;
+  function ensureAudio() {
+    if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (audioCtx && audioCtx.state === "suspended") {
+      audioCtx.resume().catch(() => {});
+    }
+  }
+
+  function playTone(freq, duration = 0.14, type = "sine", volume = 0.06, slideTo = null) {
+    try {
+      ensureAudio();
+      if (!audioCtx) return;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      if (slideTo) {
+        osc.frequency.exponentialRampToValueAtTime(slideTo, audioCtx.currentTime + duration);
+      }
+      gain.gain.setValueAtTime(volume, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + duration);
+    } catch {
+      // Ignore audio errors when autoplay is blocked.
+    }
+  }
+
+  function playWinChord() {
+    playTone(523.25, 0.35, "triangle", 0.06);
+    setTimeout(() => playTone(659.25, 0.35, "triangle", 0.06), 110);
+    setTimeout(() => playTone(783.99, 0.55, "triangle", 0.07), 220);
+  }
+
   function triggerGust() {
-    if (state.paused) return;
+    if (state.paused || state.levelComplete || state.levelFailed) return;
     state.windSpeed = Math.min(state.windSpeed + 2.8, 22);
     state.pulseFlash = 1;
+    playTone(210, 0.28, "sine", 0.05, 420);
     statusText.textContent = "Gust captured! Rotor resonance spiking.";
   }
 
@@ -409,6 +449,7 @@
     state.selectedTowerIndex = (index + towers.length) % towers.length;
     const t = towers[state.selectedTowerIndex];
     const deg = Math.round((t.pitchAngle * 180) / Math.PI);
+    playTone(620 + state.selectedTowerIndex * 70, 0.09, "sine", 0.04);
     statusText.textContent = `Selected ${t.id} (Angle: ${deg > 0 ? "+" : ""}${deg}°) — use A/D or Arrow keys to adjust.`;
   }
 
@@ -509,6 +550,7 @@
       state.timeRemaining = Math.max(0, state.timeRemaining - dt);
       if (state.timeRemaining <= 0) {
         state.levelFailed = true;
+        playTone(300, 0.45, "sawtooth", 0.05, 110);
         statusText.textContent = `Time expired on Level ${state.level}! Press R to retry.`;
       }
     }
@@ -595,7 +637,8 @@
       state.balanceTimer = Math.min(state.balanceGoal, state.balanceTimer + dt);
       if (state.balanceTimer >= state.balanceGoal && !state.levelComplete) {
         state.levelComplete = true;
-        statusText.textContent = "Level 1 Complete! All towers are balanced.";
+        playWinChord();
+        statusText.textContent = `Level ${state.level} Complete! All towers and chutes are balanced.`;
       }
     } else if (!state.levelComplete) {
       state.balanceTimer = Math.max(0, state.balanceTimer - dt * 1.2);
@@ -624,6 +667,7 @@
             shard.hitCooldown = 0.9;
             tower.windSpeed = Math.max(0.6, tower.windSpeed - 1.1);
             tower.hitFlash = 1;
+            playTone(440, 0.18, "triangle", 0.06, 180);
             statusText.textContent = `Resonant shard disrupted ${tower.id}! Rebalance its flow.`;
             break;
           }
