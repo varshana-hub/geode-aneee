@@ -188,6 +188,54 @@
 
   let towers = createLevelTowers(1);
 
+  // Level 2 only: moving resonant crystal shard hazards with predefined paths.
+  function createLevelShards(level) {
+    if (level !== 2) return [];
+    return [
+      {
+        x: center.x,
+        y: floorY - 165,
+        baseX: center.x,
+        baseY: floorY - 165,
+        radius: 13,
+        ampX: 250,
+        ampY: 22,
+        speed: 0.9,
+        phase: 0,
+        rot: 0,
+        hitCooldown: 0,
+      },
+      {
+        x: ARENA.x + ARENA.width * 0.34,
+        y: floorY - 140,
+        baseX: ARENA.x + ARENA.width * 0.34,
+        baseY: floorY - 140,
+        radius: 12,
+        ampX: 38,
+        ampY: 82,
+        speed: 1.25,
+        phase: 1.4,
+        rot: 0.8,
+        hitCooldown: 0,
+      },
+      {
+        x: ARENA.x + ARENA.width * 0.68,
+        y: floorY - 148,
+        baseX: ARENA.x + ARENA.width * 0.68,
+        baseY: floorY - 148,
+        radius: 12,
+        ampX: 44,
+        ampY: 76,
+        speed: 1.1,
+        phase: 2.8,
+        rot: 1.7,
+        hitCooldown: 0,
+      },
+    ];
+  }
+
+  let shards = createLevelShards(1);
+
   // Two competing output chutes at the bottom of the arena.
   const chutes = [
     {
@@ -382,6 +430,7 @@
   function loadLevel(level) {
     state.level = level;
     towers = createLevelTowers(level);
+    shards = createLevelShards(level);
     state.elapsed = 0;
     state.windSpeed = state.baseWind;
     state.quartz = 0;
@@ -534,6 +583,31 @@
 
     // Decay gust flash.
     state.pulseFlash = Math.max(0, state.pulseFlash - dt * 2.5);
+
+    // Update resonant crystal shard hazards (Level 2 only) & check collisions with towers.
+    for (const shard of shards) {
+      shard.x = shard.baseX + Math.sin(state.elapsed * shard.speed + shard.phase) * shard.ampX;
+      shard.y = shard.baseY + Math.cos(state.elapsed * shard.speed * 1.4 + shard.phase) * shard.ampY;
+      shard.rot += dt * 2.2;
+      shard.hitCooldown = Math.max(0, shard.hitCooldown - dt);
+
+      if (shard.hitCooldown <= 0) {
+        for (const tower of towers) {
+          const dist = Math.hypot(shard.x - tower.x, shard.y - tower.hubY);
+          if (dist < shard.radius + tower.armLength * 0.55) {
+            shard.hitCooldown = 0.9;
+            tower.windSpeed = Math.max(0.6, tower.windSpeed - 1.1);
+            tower.hitFlash = 1;
+            statusText.textContent = `Resonant shard disrupted ${tower.id}! Rebalance its flow.`;
+            break;
+          }
+        }
+      }
+    }
+
+    for (const tower of towers) {
+      if (tower.hitFlash > 0) tower.hitFlash = Math.max(0, tower.hitFlash - dt * 2.5);
+    }
 
     // Update wind streak particles clipped within the arena.
     for (const p of state.particles) {
@@ -950,6 +1024,49 @@
     ctx.restore();
   }
 
+  function drawResonantShards() {
+    if (shards.length === 0) return;
+    for (const shard of shards) {
+      ctx.save();
+      ctx.translate(shard.x, shard.y);
+
+      // Pulsing danger glow.
+      const pulse = 0.75 + Math.sin(state.elapsed * 5 + shard.phase) * 0.25;
+      const g = ctx.createRadialGradient(0, 0, 2, 0, 0, shard.radius * 2.2 * pulse);
+      g.addColorStop(0, "rgba(244, 114, 182, 0.55)");
+      g.addColorStop(1, "rgba(244, 114, 182, 0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, 0, shard.radius * 2.2 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Rotating faceted crystal diamond sprite.
+      ctx.rotate(shard.rot);
+      ctx.fillStyle = "rgba(236, 72, 153, 0.78)";
+      ctx.strokeStyle = "#fbcfe8";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(0, -shard.radius * 1.25);
+      ctx.lineTo(shard.radius * 0.72, 0);
+      ctx.lineTo(0, shard.radius * 1.25);
+      ctx.lineTo(-shard.radius * 0.72, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Inner bright facet.
+      ctx.fillStyle = "rgba(255, 241, 242, 0.8)";
+      ctx.beginPath();
+      ctx.moveTo(0, -shard.radius * 0.75);
+      ctx.lineTo(shard.radius * 0.35, 0);
+      ctx.lineTo(0, shard.radius * 0.2);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.restore();
+    }
+  }
+
   function drawTowers() {
     for (let idx = 0; idx < towers.length; idx++) {
       const tower = towers[idx];
@@ -1031,7 +1148,14 @@
       ctx.ellipse(0, mastHeight + 4, 62, 13, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Pulse aura when a gust is triggered.
+      // Pulse aura when a gust is triggered or a shard hits this tower.
+      if (tower.hitFlash > 0) {
+        ctx.strokeStyle = `rgba(244, 114, 182, ${tower.hitFlash * 0.8})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, tower.armLength + 12, 0, Math.PI * 2);
+        ctx.stroke();
+      }
       if (state.pulseFlash > 0) {
         const auraRadius = tower.armLength + (1 - state.pulseFlash) * 44;
         ctx.strokeStyle = `rgba(124, 232, 255, ${state.pulseFlash * 0.42})`;
@@ -1427,6 +1551,7 @@
     drawArenaBoundary();
     drawWindLinks();
     drawTowers();
+    drawResonantShards();
     drawChutes();
     drawCanvasOverlay();
     updateHud();
