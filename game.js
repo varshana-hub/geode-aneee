@@ -295,12 +295,33 @@
     triggerGust();
   });
 
+  function resetLevel() {
+    state.elapsed = 0;
+    state.windSpeed = state.baseWind;
+    state.quartz = 0;
+    state.resonance = 0;
+    state.chuteA = 0;
+    state.chuteB = 0;
+    state.chuteAShare = 0.5;
+    state.chuteBShare = 0.5;
+    state.balanceTimer = 0;
+    state.levelComplete = false;
+    state.selectedTowerIndex = 0;
+    towers[0].pitchAngle = 0;
+    towers[0].targetPitchAngle = 0;
+    towers[1].pitchAngle = 0;
+    towers[1].targetPitchAngle = 0;
+    statusText.textContent = "Level 1 reset — select a rotor and balance the wind!";
+  }
+
   window.addEventListener("keydown", (event) => {
     if (event.code === "Space") {
       event.preventDefault();
       triggerGust();
     } else if (event.key.toLowerCase() === "p") {
       togglePause();
+    } else if (event.key.toLowerCase() === "r") {
+      resetLevel();
     } else if (event.key === "1") {
       selectTower(0);
     } else if (event.key === "2") {
@@ -1182,34 +1203,87 @@
     }
 
     if (state.levelComplete) {
-      ctx.fillStyle = "rgba(16, 48, 38, 0.9)";
+      // Level Complete overlay screen.
+      ctx.fillStyle = "rgba(8, 12, 20, 0.72)";
+      ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+
+      const cw = 390;
+      const ch = 196;
+      const cx = center.x - cw / 2;
+      const cy = center.y - ch / 2;
+      ctx.fillStyle = "#10212b";
       ctx.strokeStyle = "#34d399";
-      ctx.lineWidth = 2;
-      roundedRectPath(center.x - 165, ARENA.y + 18, 330, 44, 10);
+      ctx.lineWidth = 2.5;
+      roundedRectPath(cx, cy, cw, ch, 14);
       ctx.fill();
       ctx.stroke();
 
       ctx.fillStyle = "#34d399";
-      ctx.font = "700 14px 'Segoe UI', system-ui, sans-serif";
-      ctx.fillText("✓  ALL TOWERS BALANCED!", center.x, ARENA.y + 40);
+      ctx.font = "700 22px 'Segoe UI', system-ui, sans-serif";
+      ctx.fillText("LEVEL 1 COMPLETE", center.x, cy + 44);
+
       ctx.fillStyle = "#d1fae5";
-      ctx.font = "500 11px 'Segoe UI', system-ui, sans-serif";
-      ctx.fillText("Objective Complete — Level 1 Cleared", center.x, ARENA.y + 54);
-    } else if (state.balanceTimer > 0.05) {
-      const pct = Math.min(1, state.balanceTimer / state.balanceGoal);
-      const bw = 200;
-      const bx = center.x - bw / 2;
-      const by = ARENA.y + 20;
-      ctx.fillStyle = "rgba(10, 15, 24, 0.85)";
-      ctx.strokeStyle = "#34d399";
-      ctx.lineWidth = 1.2;
-      ctx.fillRect(bx, by, bw, 10);
-      ctx.strokeRect(bx, by, bw, 10);
-      ctx.fillStyle = "#34d399";
-      ctx.fillRect(bx + 1, by + 1, (bw - 2) * pct, 8);
-      ctx.fillStyle = "#d1fae5";
+      ctx.font = "500 12px 'Segoe UI', system-ui, sans-serif";
+      ctx.fillText("All tower gauges equalized & output chutes balanced!", center.x, cy + 70);
+
+      ctx.fillStyle = "rgba(230, 238, 248, 0.9)";
+      ctx.font = "600 11.5px 'Segoe UI', system-ui, sans-serif";
+      const pctA = Math.round(state.chuteAShare * 100);
+      const pctB = Math.round(state.chuteBShare * 100);
+      ctx.fillText(
+        `NODE 1: ${towers[0].windSpeed.toFixed(1)} m/s   •   NODE 2: ${towers[1].windSpeed.toFixed(1)} m/s`,
+        center.x,
+        cy + 106
+      );
+      ctx.fillText(
+        `Chute Split:  ${pctA}% Core  /  ${pctB}% Forge`,
+        center.x,
+        cy + 128
+      );
+      ctx.fillText(
+        `Time: ${state.elapsed.toFixed(1)}s   •   Quartz Collected: ${Math.floor(state.quartz)}`,
+        center.x,
+        cy + 150
+      );
+
+      ctx.fillStyle = "#7ce8ff";
+      ctx.font = "600 11.5px 'Segoe UI', system-ui, sans-serif";
+      ctx.fillText("Press R to Replay Level 1", center.x, cy + 178);
+    } else {
+      // Compact objective progress checklist in the top-left of the arena.
+      const towersOk = towers.every((t) => Math.abs(t.windSpeed - t.targetWind) <= 0.6);
+      const chutesOk = state.chuteAShare >= 0.35 && state.chuteAShare <= 0.65;
+      ctx.textAlign = "left";
+      ctx.fillStyle = "rgba(10, 15, 24, 0.72)";
+      ctx.strokeStyle = "rgba(142, 163, 190, 0.25)";
+      ctx.lineWidth = 1;
+      roundedRectPath(ARENA.x + 14, ARENA.y + 66, 178, 44, 7);
+      ctx.fill();
+      ctx.stroke();
+
       ctx.font = "600 10px 'Segoe UI', system-ui, sans-serif";
-      ctx.fillText("LOCKING BALANCE...", center.x, by + 23);
+      ctx.fillStyle = towersOk ? "#34d399" : "#94a3b8";
+      ctx.fillText(`${towersOk ? "✓" : "○"} Tower Gauges Balanced`, ARENA.x + 24, ARENA.y + 84);
+      ctx.fillStyle = chutesOk ? "#34d399" : "#94a3b8";
+      ctx.fillText(`${chutesOk ? "✓" : "○"} Chute Split (35–65%)`, ARENA.x + 24, ARENA.y + 100);
+      ctx.textAlign = "center";
+
+      if (state.balanceTimer > 0.05) {
+        const pct = Math.min(1, state.balanceTimer / state.balanceGoal);
+        const bw = 200;
+        const bx = center.x - bw / 2;
+        const by = ARENA.y + 20;
+        ctx.fillStyle = "rgba(10, 15, 24, 0.85)";
+        ctx.strokeStyle = "#34d399";
+        ctx.lineWidth = 1.2;
+        ctx.fillRect(bx, by, bw, 10);
+        ctx.strokeRect(bx, by, bw, 10);
+        ctx.fillStyle = "#34d399";
+        ctx.fillRect(bx + 1, by + 1, (bw - 2) * pct, 8);
+        ctx.fillStyle = "#d1fae5";
+        ctx.font = "600 10px 'Segoe UI', system-ui, sans-serif";
+        ctx.fillText("LOCKING BALANCE...", center.x, by + 23);
+      }
     }
 
     if (state.paused) {
