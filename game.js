@@ -1155,6 +1155,32 @@
       ARENA.y - 16
     );
 
+    if (!state.levelComplete && state.balanceTimer <= 0.05) {
+      // Introductory Level 1 instruction strip.
+      const cardW = 540;
+      const cardH = 42;
+      const cardX = center.x - cardW / 2;
+      const cardY = ARENA.y + 14;
+      ctx.fillStyle = "rgba(10, 15, 24, 0.72)";
+      ctx.strokeStyle = "rgba(124, 232, 255, 0.28)";
+      ctx.lineWidth = 1;
+      roundedRectPath(cardX, cardY, cardW, cardH, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#7ce8ff";
+      ctx.font = "700 10.5px 'Segoe UI', system-ui, sans-serif";
+      ctx.fillText("LEVEL 1  •  BALANCE THE TWO-NODE ANEMOMETER", center.x, cardY + 16);
+
+      ctx.fillStyle = "rgba(230, 238, 248, 0.85)";
+      ctx.font = "500 10px 'Segoe UI', system-ui, sans-serif";
+      ctx.fillText(
+        "1. Click a rotor (or press 1/2/Tab)   2. Tilt with A/D or ←/→   3. Keep both gauges & chutes BALANCED (35–65%)",
+        center.x,
+        cardY + 32
+      );
+    }
+
     if (state.levelComplete) {
       ctx.fillStyle = "rgba(16, 48, 38, 0.9)";
       ctx.strokeStyle = "#34d399";
