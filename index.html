@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quartz-Facet Anemometer</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="hud-bar">
+      <div class="brand">
+        <span class="brand-gem" aria-hidden="true"></span>
+        <h1>Quartz-Facet Anemometer</h1>
+      </div>
+
+      <div class="resources" aria-label="Resources">
+        <div class="resource-pill">
+          <span class="label">Wind</span>
+          <span class="value" id="hud-wind">0.0 m/s</span>
+        </div>
+        <div class="resource-pill">
+          <span class="label">Quartz</span>
+          <span class="value" id="hud-quartz">0</span>
+        </div>
+        <div class="resource-pill">
+          <span class="label">Resonance</span>
+          <span class="value" id="hud-resonance">0.0</span>
+        </div>
+      </div>
+
+      <div class="controls">
+        <button id="btn-gust" type="button">Gust (Space)</button>
+        <button id="btn-pause" type="button">Pause (P)</button>
+      </div>
+    </header>
+
+    <main class="stage">
+      <canvas id="game-canvas" width="960" height="540">
+        Your browser does not support the HTML5 Canvas element.
+      </canvas>
+    </main>
+
+    <footer class="status-bar">
+      <span id="status-text">Ready — click the anemometer or press Space to pulse the wind.</span>
+      <span id="fps-counter">60 FPS</span>
+    </footer>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
