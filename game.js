@@ -72,6 +72,8 @@
       targetPitchAngle: -0.35,
       angularVelocity: 0.7,
       windFactor: 0.92,
+      windSpeed: 3.0,
+      outflowSpeed: 2.6,
       hue: "cyan",
     },
     {
@@ -85,6 +87,8 @@
       targetPitchAngle: 0.0,
       angularVelocity: 0.95,
       windFactor: 1.15,
+      windSpeed: 3.7,
+      outflowSpeed: 3.1,
       hue: "violet",
     },
     {
@@ -98,6 +102,8 @@
       targetPitchAngle: 0.35,
       angularVelocity: 0.78,
       windFactor: 1.0,
+      windSpeed: 3.2,
+      outflowSpeed: 2.7,
       hue: "amber",
     },
   ];
@@ -355,26 +361,41 @@
       statusText.textContent = `Adjusting ${selected.id} angle: ${deg > 0 ? "+" : ""}${deg}° (A/D or ←/→)`;
     }
 
-    // Spin each tower's rotor proportionally to its local wind exposure and pitch alignment.
+    // Wind resource simulation: ambient flow enters T-1 and cascades through T-2 -> T-3.
     let totalOmega = 0;
+    let totalTowerWind = 0;
     let chuteARate = 0;
     let chuteBRate = 0;
-    for (const tower of towers) {
+    let upstreamOutflow = state.windSpeed;
+
+    for (let i = 0; i < towers.length; i++) {
+      const tower = towers[i];
       // Smoothly ease current pitchAngle toward targetPitchAngle.
       tower.pitchAngle += (tower.targetPitchAngle - tower.pitchAngle) * Math.min(dt * 12, 1);
 
       const alignment = 0.65 + 0.35 * Math.cos(tower.pitchAngle);
-      const localWind = state.windSpeed * tower.windFactor * alignment;
-      const targetOmega = localWind * 0.48;
+      // Local inflow blends ambient wind with the upstream tower's outflow wake.
+      const ambientShare = i === 0 ? state.windSpeed : state.windSpeed * 0.55 + upstreamOutflow * 0.45;
+      const targetLocalWind = ambientShare * tower.windFactor;
+      tower.windSpeed += (targetLocalWind - tower.windSpeed) * Math.min(dt * 2.5, 1);
+
+      // Rotor harvests a fraction of the local wind depending on its alignment angle.
+      const harvestedWind = tower.windSpeed * alignment;
+      tower.outflowSpeed = Math.max(0.4, tower.windSpeed - harvestedWind * 0.22);
+      upstreamOutflow = tower.outflowSpeed;
+
+      const targetOmega = harvestedWind * 0.48;
       tower.angularVelocity += (targetOmega - tower.angularVelocity) * Math.min(dt * 3, 1);
       tower.rotorAngle += tower.angularVelocity * dt;
       totalOmega += tower.angularVelocity;
+      totalTowerWind += tower.windSpeed;
 
       // Pitch angle smoothly shifts resource output between the left (A) and right (B) chutes.
       const rightBias = Math.max(0, Math.min(1, 0.5 + tower.pitchAngle * 0.45));
       chuteBRate += tower.angularVelocity * 0.38 * rightBias;
       chuteARate += tower.angularVelocity * 0.38 * (1 - rightBias);
     }
+    state.avgWindSpeed = totalTowerWind / towers.length;
 
     // Basic resource accumulation routed to the two competing chutes.
     state.quartz += totalOmega * 0.38 * dt;
@@ -864,11 +885,15 @@
       ctx.fill();
       ctx.stroke();
 
-      // Tower ID label on the pedestal.
-      ctx.fillStyle = "rgba(230, 238, 248, 0.85)";
+      // Tower ID label and live wind-speed indicator on the pedestal.
+      ctx.fillStyle = "rgba(230, 238, 248, 0.9)";
       ctx.font = "600 10px 'Segoe UI', system-ui, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(tower.id, 0, mastHeight + 22);
+      ctx.fillText(tower.id, 0, mastHeight + 21);
+
+      ctx.fillStyle = palette.edge;
+      ctx.font = "600 10px 'Segoe UI', system-ui, sans-serif";
+      ctx.fillText(`${tower.windSpeed.toFixed(1)} m/s`, 0, mastHeight + 34);
 
       // Rotating quartz-facet cup rotor.
       ctx.save();
@@ -1010,7 +1035,8 @@
   }
 
   function updateHud() {
-    hudWind.textContent = `${state.windSpeed.toFixed(1)} m/s`;
+    const shownWind = state.avgWindSpeed ?? state.windSpeed;
+    hudWind.textContent = `${shownWind.toFixed(1)} m/s`;
     hudQuartz.textContent = `${Math.floor(state.quartz)}`;
     hudResonance.textContent = `${state.resonance.toFixed(1)}`;
   }
