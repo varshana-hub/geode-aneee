@@ -46,6 +46,10 @@
     motes: [],
     chuteA: 0, // Resonance Core
     chuteB: 0, // Forge Vault
+    chuteARate: 0,
+    chuteBRate: 0,
+    chuteAShare: 0.5,
+    chuteBShare: 0.5,
     selectedTowerIndex: 0, // Default to Node 1 (T-1)
     balanceTimer: 0,
     balanceGoal: 2.0, // seconds all towers must remain balanced
@@ -389,8 +393,19 @@
     }
     state.avgWindSpeed = totalTowerWind / towers.length;
 
-    // Check main objective: all towers within ±0.6 m/s of their target wind speed.
-    const allBalanced = towers.every((t) => Math.abs(t.windSpeed - t.targetWind) <= 0.6);
+    // Update throughput shares between the two competing chutes.
+    state.chuteARate = chuteARate;
+    state.chuteBRate = chuteBRate;
+    const totalRate = chuteARate + chuteBRate;
+    if (totalRate > 0.001) {
+      state.chuteAShare = chuteARate / totalRate;
+      state.chuteBShare = chuteBRate / totalRate;
+    }
+
+    // Check main objective: all towers balanced AND neither chute starved or overloaded (35%..65%).
+    const allTowersBalanced = towers.every((t) => Math.abs(t.windSpeed - t.targetWind) <= 0.6);
+    const chutesBalanced = state.chuteAShare >= 0.35 && state.chuteAShare <= 0.65;
+    const allBalanced = allTowersBalanced && chutesBalanced;
     if (allBalanced) {
       state.balanceTimer = Math.min(state.balanceGoal, state.balanceTimer + dt);
       if (state.balanceTimer >= state.balanceGoal && !state.levelComplete) {
@@ -1035,7 +1050,20 @@
     for (const chute of chutes) {
       const left = chute.x - chute.width / 2;
       const top = chute.y - chute.height;
-      const count = chute.id === "A" ? Math.floor(state.chuteA) : Math.floor(state.chuteB);
+      const isA = chute.id === "A";
+      const count = Math.floor(isA ? state.chuteA : state.chuteB);
+      const share = isA ? state.chuteAShare : state.chuteBShare;
+      const pct = Math.round(share * 100);
+
+      let statusTextShort = "BALANCED";
+      let statusColor = "#34d399";
+      if (share < 0.35) {
+        statusTextShort = "LOW";
+        statusColor = "#60a5fa";
+      } else if (share > 0.65) {
+        statusTextShort = "HIGH";
+        statusColor = "#f87171";
+      }
 
       ctx.save();
 
@@ -1050,34 +1078,37 @@
 
       // Trapezoid hopper/chute body.
       ctx.fillStyle = chute.bg;
-      ctx.strokeStyle = chute.color;
+      ctx.strokeStyle = statusColor;
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(left - 10, top);
-      ctx.lineTo(left + chute.width + 10, top);
+      ctx.moveTo(left - 12, top - 6);
+      ctx.lineTo(left + chute.width + 12, top - 6);
       ctx.lineTo(left + chute.width - 10, chute.y + 8);
       ctx.lineTo(left + 10, chute.y + 8);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
-      // Inner intake slot line.
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.25)";
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(left + 4, top + 6);
-      ctx.lineTo(left + chute.width - 4, top + 6);
-      ctx.stroke();
+      // Live throughput share bar across the top of the chute.
+      const barW = chute.width - 16;
+      const barX = chute.x - barW / 2;
+      const barY = top;
+      ctx.fillStyle = "rgba(8, 12, 20, 0.85)";
+      ctx.fillRect(barX, barY, barW, 5);
+      ctx.fillStyle = statusColor;
+      ctx.fillRect(barX, barY, barW * Math.max(0.02, Math.min(1, share)), 5);
 
-      // Chute destination label & counter.
+      // Chute destination label, share %, status, and total intake counter.
       ctx.fillStyle = chute.color;
-      ctx.font = "700 10px 'Segoe UI', system-ui, sans-serif";
+      ctx.font = "700 9.5px 'Segoe UI', system-ui, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(chute.label, chute.x, top + 20);
+      ctx.fillText(chute.label, chute.x, top + 18);
 
       ctx.fillStyle = "#e6eef8";
-      ctx.font = "600 12px 'Segoe UI', system-ui, sans-serif";
-      ctx.fillText(`${count}`, chute.x, top + 34);
+      ctx.font = "600 10.5px 'Segoe UI', system-ui, sans-serif";
+      ctx.fillText(`${count}  (${pct}% `, chute.x - 16, top + 32);
+      ctx.fillStyle = statusColor;
+      ctx.fillText(`${statusTextShort})`, chute.x + 30, top + 32);
 
       ctx.restore();
     }
