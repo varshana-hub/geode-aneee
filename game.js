@@ -14,6 +14,15 @@
   const LOGICAL_WIDTH = 960;
   const LOGICAL_HEIGHT = 540;
 
+  // Clearly defined single-screen playable arena inside the geode walls.
+  const ARENA = {
+    x: 78,
+    y: 54,
+    width: LOGICAL_WIDTH - 156,
+    height: LOGICAL_HEIGHT - 102,
+    radius: 26,
+  };
+
   function resizeCanvas() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.round(LOGICAL_WIDTH * dpr);
@@ -36,25 +45,129 @@
     angularVelocity: 0.8,
     pulseFlash: 0,
     particles: [],
+    motes: [],
   };
 
   const center = {
-    x: LOGICAL_WIDTH / 2,
-    y: LOGICAL_HEIGHT / 2 + 12,
+    x: ARENA.x + ARENA.width / 2,
+    y: ARENA.y + ARENA.height / 2 + 12,
   };
+
+  // Deterministic pseudo-random helper so rock & crystal layouts stay stable.
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a |= 0;
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  const rand = mulberry32(4207);
+
+  // Pre-generate jagged rocky background ridge points.
+  const upperRidge = [];
+  const lowerRidge = [];
+  for (let i = 0; i <= 14; i++) {
+    const t = i / 14;
+    const x = t * LOGICAL_WIDTH;
+    upperRidge.push({ x, y: 18 + rand() * 38 });
+    lowerRidge.push({ x, y: LOGICAL_HEIGHT - (24 + rand() * 34) });
+  }
+
+  // Pre-generate crystal formation clusters framing the geode hollow.
+  const crystalClusters = [
+    // Bottom-left cluster
+    { x: 112, y: ARENA.y + ARENA.height - 6, hue: "cyan", scale: 1.05, count: 5, dir: -1 },
+    // Bottom-right cluster
+    { x: ARENA.x + ARENA.width - 34, y: ARENA.y + ARENA.height - 4, hue: "violet", scale: 1.15, count: 5, dir: 1 },
+    // Mid-left ledge cluster
+    { x: ARENA.x + 8, y: ARENA.y + ARENA.height * 0.52, hue: "violet", scale: 0.78, count: 3, dir: -1 },
+    // Mid-right ledge cluster
+    { x: ARENA.x + ARENA.width - 8, y: ARENA.y + ARENA.height * 0.44, hue: "cyan", scale: 0.85, count: 4, dir: 1 },
+    // Upper-left hanging cluster
+    { x: ARENA.x + 56, y: ARENA.y + 8, hue: "cyan", scale: 0.72, count: 3, hang: true },
+    // Upper-right hanging cluster
+    { x: ARENA.x + ARENA.width - 66, y: ARENA.y + 8, hue: "violet", scale: 0.78, count: 4, hang: true },
+    // Subtle inner floor spires
+    { x: center.x - 195, y: ARENA.y + ARENA.height - 2, hue: "cyan", scale: 0.65, count: 3, dir: 0 },
+    { x: center.x + 210, y: ARENA.y + ARENA.height - 2, hue: "amber", scale: 0.62, count: 3, dir: 0 },
+  ].map((cluster) => {
+    const shards = [];
+    for (let i = 0; i < cluster.count; i++) {
+      const spread = (i - (cluster.count - 1) / 2) * 14 * cluster.scale;
+      const height = (28 + rand() * 44) * cluster.scale * (1 - Math.abs(i - (cluster.count - 1) / 2) * 0.12);
+      const width = (11 + rand() * 9) * cluster.scale;
+      const tilt = ((i - (cluster.count - 1) / 2) * 0.18) + (rand() - 0.5) * 0.14 + (cluster.dir || 0) * 0.12;
+      shards.push({
+        ox: spread,
+        height,
+        width,
+        tilt,
+        phase: rand() * Math.PI * 2,
+      });
+    }
+    return { ...cluster, shards };
+  });
+
+  // Pre-generate rock pillars/facets along the outer geode rim.
+  const rimRocks = [];
+  for (let i = 0; i < 24; i++) {
+    const side = i % 4;
+    const t = (Math.floor(i / 4) + rand() * 0.8) / 6;
+    let x = 0;
+    let y = 0;
+    if (side === 0) {
+      x = ARENA.x + t * ARENA.width;
+      y = ARENA.y - 6 + rand() * 10;
+    } else if (side === 1) {
+      x = ARENA.x + t * ARENA.width;
+      y = ARENA.y + ARENA.height + 6 - rand() * 10;
+    } else if (side === 2) {
+      x = ARENA.x - 6 + rand() * 10;
+      y = ARENA.y + t * ARENA.height;
+    } else {
+      x = ARENA.x + ARENA.width + 6 - rand() * 10;
+      y = ARENA.y + t * ARENA.height;
+    }
+    rimRocks.push({
+      x,
+      y,
+      rx: 14 + rand() * 20,
+      ry: 10 + rand() * 14,
+      rot: (rand() - 0.5) * 1.2,
+    });
+  }
 
   function createParticle(randomX = false) {
     return {
-      x: randomX ? Math.random() * LOGICAL_WIDTH : -20,
-      y: 40 + Math.random() * (LOGICAL_HEIGHT - 80),
+      x: randomX ? ARENA.x + Math.random() * ARENA.width : ARENA.x + 4,
+      y: ARENA.y + 22 + Math.random() * (ARENA.height - 44),
       length: 14 + Math.random() * 28,
       speedFactor: 0.7 + Math.random() * 0.8,
       alpha: 0.14 + Math.random() * 0.28,
     };
   }
 
-  for (let i = 0; i < 42; i++) {
+  function createMote() {
+    return {
+      x: ARENA.x + Math.random() * ARENA.width,
+      y: ARENA.y + Math.random() * ARENA.height,
+      r: 1.2 + Math.random() * 2.2,
+      vx: (Math.random() - 0.5) * 10,
+      vy: -6 - Math.random() * 10,
+      phase: Math.random() * Math.PI * 2,
+      color: Math.random() > 0.4 ? "124, 232, 255" : "195, 165, 255",
+    };
+  }
+
+  for (let i = 0; i < 38; i++) {
     state.particles.push(createParticle(true));
+  }
+  for (let i = 0; i < 28; i++) {
+    state.motes.push(createMote());
   }
 
   function triggerGust() {
@@ -111,40 +224,336 @@
     // Decay gust flash.
     state.pulseFlash = Math.max(0, state.pulseFlash - dt * 2.5);
 
-    // Update wind streak particles.
+    // Update wind streak particles clipped within the arena.
     for (const p of state.particles) {
       p.x += (40 + state.windSpeed * 38) * p.speedFactor * dt;
-      if (p.x - p.length > LOGICAL_WIDTH) {
+      if (p.x - p.length > ARENA.x + ARENA.width) {
         Object.assign(p, createParticle(false));
       }
     }
+
+    // Update floating bioluminescent motes.
+    for (const m of state.motes) {
+      m.x += (m.vx + state.windSpeed * 2.2) * dt;
+      m.y += m.vy * dt;
+      if (m.y < ARENA.y + 8) {
+        m.y = ARENA.y + ARENA.height - 10;
+        m.x = ARENA.x + Math.random() * ARENA.width;
+      }
+      if (m.x > ARENA.x + ARENA.width - 8) m.x = ARENA.x + 8;
+      if (m.x < ARENA.x + 8) m.x = ARENA.x + ARENA.width - 8;
+    }
   }
 
-  // Render background cavern & subtle radial glow.
-  function drawBackground() {
-    const grad = ctx.createRadialGradient(
+  function roundedRectPath(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  }
+
+  function drawOuterGeodeShell() {
+    // Deep rocky outer shell.
+    const bgGrad = ctx.createRadialGradient(
+      center.x,
+      center.y - 30,
+      40,
       center.x,
       center.y,
+      580
+    );
+    bgGrad.addColorStop(0, "#1d2a42");
+    bgGrad.addColorStop(0.55, "#111726");
+    bgGrad.addColorStop(1, "#07090f");
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+
+    // Banded agate contour rings around the outer shell.
+    ctx.save();
+    const bands = [
+      { pad: 44, color: "rgba(96, 72, 138, 0.20)", width: 14 },
+      { pad: 28, color: "rgba(56, 86, 128, 0.28)", width: 10 },
+      { pad: 14, color: "rgba(124, 232, 255, 0.14)", width: 4 },
+    ];
+    for (const band of bands) {
+      roundedRectPath(
+        ARENA.x - band.pad,
+        ARENA.y - band.pad * 0.72,
+        ARENA.width + band.pad * 2,
+        ARENA.height + band.pad * 1.44,
+        ARENA.radius + band.pad * 0.6
+      );
+      ctx.strokeStyle = band.color;
+      ctx.lineWidth = band.width;
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Jagged upper & lower basalt ridges outside the playable arena.
+    ctx.save();
+    ctx.fillStyle = "#0b0f18";
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    for (const pt of upperRidge) ctx.lineTo(pt.x, pt.y);
+    ctx.lineTo(LOGICAL_WIDTH, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = "#090c14";
+    ctx.beginPath();
+    ctx.moveTo(0, LOGICAL_HEIGHT);
+    for (const pt of lowerRidge) ctx.lineTo(pt.x, pt.y);
+    ctx.lineTo(LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawArenaInterior() {
+    ctx.save();
+    roundedRectPath(ARENA.x, ARENA.y, ARENA.width, ARENA.height, ARENA.radius);
+    ctx.clip();
+
+    // Cavern hollow interior gradient.
+    const innerGrad = ctx.createRadialGradient(
+      center.x,
+      center.y - 40,
       30,
       center.x,
       center.y,
       460
     );
-    grad.addColorStop(0, "#16243a");
-    grad.addColorStop(0.55, "#0d1421");
-    grad.addColorStop(1, "#080b12");
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    innerGrad.addColorStop(0, "#1c304a");
+    innerGrad.addColorStop(0.55, "#101a2c");
+    innerGrad.addColorStop(1, "#090e19");
+    ctx.fillStyle = innerGrad;
+    ctx.fillRect(ARENA.x, ARENA.y, ARENA.width, ARENA.height);
 
-    // Subtle measurement rings.
-    ctx.save();
+    // Subtle rock strata lines across the cavern back wall.
+    ctx.strokeStyle = "rgba(148, 178, 224, 0.05)";
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 6; i++) {
+      const yBase = ARENA.y + 70 + i * 62;
+      ctx.beginPath();
+      ctx.moveTo(ARENA.x, yBase);
+      ctx.bezierCurveTo(
+        ARENA.x + ARENA.width * 0.3,
+        yBase - 18 + (i % 2) * 14,
+        ARENA.x + ARENA.width * 0.7,
+        yBase + 16 - (i % 2) * 10,
+        ARENA.x + ARENA.width,
+        yBase - 6
+      );
+      ctx.stroke();
+    }
+
+    // Atmospheric volumetric light shafts from the upper hollow.
+    const shaftPulse = 0.06 + Math.sin(state.elapsed * 0.7) * 0.015;
+    const shafts = [
+      { x1: center.x - 180, x2: center.x - 60, w: 120, color: `rgba(124, 232, 255, ${shaftPulse})` },
+      { x1: center.x + 20, x2: center.x + 150, w: 140, color: `rgba(183, 148, 246, ${shaftPulse * 0.9})` },
+    ];
+    for (const s of shafts) {
+      const sg = ctx.createLinearGradient(s.x1, ARENA.y, s.x2, ARENA.y + ARENA.height);
+      sg.addColorStop(0, s.color);
+      sg.addColorStop(1, "rgba(10, 14, 24, 0)");
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.moveTo(s.x1, ARENA.y);
+      ctx.lineTo(s.x1 + s.w, ARENA.y);
+      ctx.lineTo(s.x2 + s.w * 1.15, ARENA.y + ARENA.height);
+      ctx.lineTo(s.x2 - s.w * 0.2, ARENA.y + ARENA.height);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Subtle stone floor deck at the bottom of the arena.
+    const floorY = ARENA.y + ARENA.height - 48;
+    const floorGrad = ctx.createLinearGradient(0, floorY, 0, ARENA.y + ARENA.height);
+    floorGrad.addColorStop(0, "rgba(25, 38, 58, 0.75)");
+    floorGrad.addColorStop(1, "rgba(12, 18, 28, 0.95)");
+    ctx.fillStyle = floorGrad;
+    ctx.fillRect(ARENA.x, floorY, ARENA.width, 48);
+
+    // Horizon line on the stone floor.
+    ctx.strokeStyle = "rgba(124, 232, 255, 0.16)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(ARENA.x, floorY);
+    ctx.lineTo(ARENA.x + ARENA.width, floorY);
+    ctx.stroke();
+
+    // Subtle measurement rings behind the anemometer.
     ctx.strokeStyle = "rgba(124, 232, 255, 0.08)";
     ctx.lineWidth = 1;
-    for (const r of [90, 150, 210]) {
+    for (const r of [90, 145, 200]) {
       ctx.beginPath();
       ctx.arc(center.x, center.y, r, 0, Math.PI * 2);
       ctx.stroke();
     }
+
+    // Wind streaks & floating motes inside the arena.
+    drawWindParticles();
+    drawMotes();
+
+    ctx.restore();
+  }
+
+  function getCrystalPalette(hue) {
+    if (hue === "violet") {
+      return {
+        glow: "rgba(183, 148, 246, 0.26)",
+        body: "rgba(142, 102, 224, 0.62)",
+        light: "rgba(218, 198, 255, 0.78)",
+        edge: "#d7c2ff",
+      };
+    }
+    if (hue === "amber") {
+      return {
+        glow: "rgba(246, 193, 119, 0.22)",
+        body: "rgba(214, 152, 76, 0.56)",
+        light: "rgba(255, 226, 176, 0.75)",
+        edge: "#f8d49c",
+      };
+    }
+    return {
+      glow: "rgba(124, 232, 255, 0.26)",
+      body: "rgba(74, 192, 230, 0.60)",
+      light: "rgba(196, 247, 255, 0.80)",
+      edge: "#9ff2ff",
+    };
+  }
+
+  function drawCrystalShard(shard, palette, hang) {
+    ctx.save();
+    ctx.translate(shard.ox, 0);
+    ctx.rotate(shard.tilt);
+    if (hang) ctx.scale(1, -1);
+
+    const w = shard.width;
+    const h = shard.height;
+
+    // Main crystal silhouette.
+    ctx.beginPath();
+    ctx.moveTo(-w * 0.55, 0);
+    ctx.lineTo(-w * 0.42, -h * 0.72);
+    ctx.lineTo(0, -h);
+    ctx.lineTo(w * 0.46, -h * 0.68);
+    ctx.lineTo(w * 0.55, 0);
+    ctx.closePath();
+    ctx.fillStyle = palette.body;
+    ctx.fill();
+
+    // Lit inner facet.
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(-w * 0.42, -h * 0.72);
+    ctx.lineTo(0, -h);
+    ctx.lineTo(w * 0.08, -h * 0.52);
+    ctx.closePath();
+    ctx.fillStyle = palette.light;
+    ctx.fill();
+
+    // Crisp facet edge highlight.
+    ctx.strokeStyle = palette.edge;
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(-w * 0.55, 0);
+    ctx.lineTo(-w * 0.42, -h * 0.72);
+    ctx.lineTo(0, -h);
+    ctx.lineTo(w * 0.46, -h * 0.68);
+    ctx.lineTo(w * 0.55, 0);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  function drawCrystalFormations() {
+    for (const cluster of crystalClusters) {
+      const palette = getCrystalPalette(cluster.hue);
+      const pulse = 0.85 + Math.sin(state.elapsed * 1.6 + cluster.shards[0].phase) * 0.15;
+
+      ctx.save();
+      ctx.translate(cluster.x, cluster.y);
+
+      // Soft ambient crystal glow.
+      const glowRadius = 56 * cluster.scale * pulse;
+      const g = ctx.createRadialGradient(0, cluster.hang ? 16 : -16, 4, 0, cluster.hang ? 16 : -16, glowRadius);
+      g.addColorStop(0, palette.glow);
+      g.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, cluster.hang ? 16 : -16, glowRadius, 0, Math.PI * 2);
+      ctx.fill();
+
+      for (const shard of cluster.shards) {
+        drawCrystalShard(shard, palette, cluster.hang);
+      }
+
+      ctx.restore();
+    }
+  }
+
+  function drawArenaBoundary() {
+    ctx.save();
+
+    // Faceted rock chunks framing the playable boundary.
+    for (const r of rimRocks) {
+      ctx.save();
+      ctx.translate(r.x, r.y);
+      ctx.rotate(r.rot);
+      ctx.fillStyle = "#192235";
+      ctx.strokeStyle = "#2d3f5e";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(-r.rx, -r.ry * 0.2);
+      ctx.lineTo(-r.rx * 0.45, -r.ry);
+      ctx.lineTo(r.rx * 0.55, -r.ry * 0.85);
+      ctx.lineTo(r.rx, r.ry * 0.15);
+      ctx.lineTo(r.rx * 0.4, r.ry);
+      ctx.lineTo(-r.rx * 0.6, r.ry * 0.78);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Crisp outer rim line and soft inner glow marking the playable arena.
+    roundedRectPath(ARENA.x, ARENA.y, ARENA.width, ARENA.height, ARENA.radius);
+    ctx.strokeStyle = "rgba(124, 232, 255, 0.42)";
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    roundedRectPath(ARENA.x + 4, ARENA.y + 4, ARENA.width - 8, ARENA.height - 8, ARENA.radius - 3);
+    ctx.strokeStyle = "rgba(183, 148, 246, 0.22)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // Corner crystalline anchor pips.
+    const corners = [
+      [ARENA.x + 14, ARENA.y + 14],
+      [ARENA.x + ARENA.width - 14, ARENA.y + 14],
+      [ARENA.x + 14, ARENA.y + ARENA.height - 14],
+      [ARENA.x + ARENA.width - 14, ARENA.y + ARENA.height - 14],
+    ];
+    for (const [cx, cy] of corners) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = "#7ce8ff";
+      ctx.shadowColor = "rgba(124, 232, 255, 0.8)";
+      ctx.shadowBlur = 10;
+      ctx.fillRect(-3.5, -3.5, 7, 7);
+      ctx.restore();
+    }
+
     ctx.restore();
   }
 
@@ -162,14 +571,35 @@
     ctx.restore();
   }
 
+  function drawMotes() {
+    ctx.save();
+    for (const m of state.motes) {
+      const alpha = 0.25 + Math.sin(state.elapsed * 2.1 + m.phase) * 0.18;
+      ctx.fillStyle = `rgba(${m.color}, ${alpha})`;
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   function drawAnemometer() {
     ctx.save();
     ctx.translate(center.x, center.y);
 
+    // Subtle ground glow beneath the anemometer pedestal.
+    const floorGlow = ctx.createRadialGradient(0, 148, 8, 0, 148, 120);
+    floorGlow.addColorStop(0, "rgba(124, 232, 255, 0.20)");
+    floorGlow.addColorStop(1, "rgba(124, 232, 255, 0)");
+    ctx.fillStyle = floorGlow;
+    ctx.beginPath();
+    ctx.ellipse(0, 148, 120, 22, 0, 0, Math.PI * 2);
+    ctx.fill();
+
     // Pulse aura when a gust is triggered.
     if (state.pulseFlash > 0) {
-      const auraRadius = 90 + (1 - state.pulseFlash) * 75;
-      ctx.strokeStyle = `rgba(124, 232, 255, ${state.pulseFlash * 0.45})`;
+      const auraRadius = 88 + (1 - state.pulseFlash) * 72;
+      ctx.strokeStyle = `rgba(124, 232, 255, ${state.pulseFlash * 0.5})`;
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.arc(0, 0, auraRadius, 0, Math.PI * 2);
@@ -177,21 +607,21 @@
     }
 
     // Mounting pedestal.
-    ctx.strokeStyle = "#334766";
+    ctx.strokeStyle = "#486187";
     ctx.lineWidth = 6;
     ctx.beginPath();
     ctx.moveTo(0, 0);
-    ctx.lineTo(0, 155);
+    ctx.lineTo(0, 138);
     ctx.stroke();
 
-    ctx.fillStyle = "#1a2639";
-    ctx.strokeStyle = "#3c5478";
+    ctx.fillStyle = "#1c2a40";
+    ctx.strokeStyle = "#52719e";
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(-42, 168);
-    ctx.lineTo(42, 168);
-    ctx.lineTo(24, 148);
-    ctx.lineTo(-24, 148);
+    ctx.moveTo(-44, 152);
+    ctx.lineTo(44, 152);
+    ctx.lineTo(24, 132);
+    ctx.lineTo(-24, 132);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
@@ -199,14 +629,14 @@
     // Rotating quartz-facet arms.
     ctx.rotate(state.rotorAngle);
     const armCount = 4;
-    const armLength = 104;
+    const armLength = 100;
 
     for (let i = 0; i < armCount; i++) {
       ctx.save();
       ctx.rotate((i * Math.PI * 2) / armCount);
 
       // Arm strut.
-      ctx.strokeStyle = "#7a93b8";
+      ctx.strokeStyle = "#8aa5cc";
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.moveTo(0, 0);
@@ -215,8 +645,8 @@
 
       // Quartz facet cup at the end of the arm.
       ctx.translate(armLength, 0);
-      ctx.fillStyle = "rgba(124, 232, 255, 0.28)";
-      ctx.strokeStyle = "#8ef0ff";
+      ctx.fillStyle = "rgba(124, 232, 255, 0.30)";
+      ctx.strokeStyle = "#9ef3ff";
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.moveTo(-10, -18);
@@ -228,7 +658,7 @@
       ctx.stroke();
 
       // Inner facet highlight.
-      ctx.fillStyle = "rgba(183, 148, 246, 0.32)";
+      ctx.fillStyle = "rgba(183, 148, 246, 0.36)";
       ctx.beginPath();
       ctx.moveTo(-4, -10);
       ctx.lineTo(12, -3);
@@ -241,15 +671,15 @@
 
     // Center crystal hub.
     const hubGrad = ctx.createRadialGradient(-4, -4, 2, 0, 0, 22);
-    hubGrad.addColorStop(0, "#e6faff");
+    hubGrad.addColorStop(0, "#eefcff");
     hubGrad.addColorStop(0.5, "#7ce8ff");
-    hubGrad.addColorStop(1, "#4c3b8a");
+    hubGrad.addColorStop(1, "#503e94");
     ctx.fillStyle = hubGrad;
     ctx.beginPath();
     ctx.arc(0, 0, 18, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.strokeStyle = "#c4f4ff";
+    ctx.strokeStyle = "#d0f6ff";
     ctx.lineWidth = 2;
     ctx.stroke();
 
@@ -258,13 +688,17 @@
 
   function drawCanvasOverlay() {
     ctx.save();
-    ctx.fillStyle = "rgba(230, 238, 248, 0.85)";
-    ctx.font = "600 13px 'Segoe UI', system-ui, sans-serif";
+    ctx.fillStyle = "rgba(230, 238, 248, 0.78)";
+    ctx.font = "600 12px 'Segoe UI', system-ui, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText("QUARTZ-FACET ANEMOMETER  •  CLICK OR PRESS SPACE FOR A GUST", center.x, 34);
+    ctx.fillText(
+      "GEODE HOLLOW ARENA  •  CLICK OR PRESS SPACE FOR A GUST",
+      center.x,
+      ARENA.y - 16
+    );
 
     if (state.paused) {
-      ctx.fillStyle = "rgba(8, 11, 18, 0.55)";
+      ctx.fillStyle = "rgba(8, 11, 18, 0.58)";
       ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
       ctx.fillStyle = "#e6eef8";
       ctx.font = "700 28px 'Segoe UI', system-ui, sans-serif";
@@ -292,8 +726,10 @@
     lastTime = now;
 
     update(dt);
-    drawBackground();
-    drawWindParticles();
+    drawOuterGeodeShell();
+    drawArenaInterior();
+    drawCrystalFormations();
+    drawArenaBoundary();
     drawAnemometer();
     drawCanvasOverlay();
     updateHud();
