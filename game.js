@@ -9,6 +9,7 @@
   const fpsCounter = document.getElementById("fps-counter");
   const btnGust = document.getElementById("btn-gust");
   const btnPause = document.getElementById("btn-pause");
+  const btnRestart = document.getElementById("btn-restart");
 
   // Logical canvas resolution (scaled crisply with devicePixelRatio).
   const LOGICAL_WIDTH = 960;
@@ -414,6 +415,7 @@
   // Input listeners.
   btnGust.addEventListener("click", triggerGust);
   btnPause.addEventListener("click", togglePause);
+  btnRestart.addEventListener("click", () => resetLevel());
 
   canvas.addEventListener("click", (event) => {
     const pos = getCanvasCoords(event);
@@ -431,14 +433,21 @@
 
   function loadLevel(level) {
     state.level = level;
+    state.paused = false;
+    btnPause.textContent = "Pause (P)";
+    keys.clear();
     towers = createLevelTowers(level);
     shards = createLevelShards(level);
     state.elapsed = 0;
     state.windSpeed = state.baseWind;
+    state.avgWindSpeed = state.baseWind;
     state.quartz = 0;
     state.resonance = 0;
+    state.pulseFlash = 0;
     state.chuteA = 0;
     state.chuteB = 0;
+    state.chuteARate = 0;
+    state.chuteBRate = 0;
     state.chuteAShare = 0.5;
     state.chuteBShare = 0.5;
     state.balanceTimer = 0;
@@ -446,7 +455,7 @@
     state.levelFailed = false;
     state.timeRemaining = level === 2 ? 120 : 90;
     state.selectedTowerIndex = 0;
-    statusText.textContent = `Level ${level} loaded — select a rotor and balance the wind!`;
+    statusText.textContent = `Level ${level} ready — select a rotor and balance the wind!`;
   }
 
   function resetLevel() {
@@ -492,7 +501,7 @@
 
   // Update simulation.
   function update(dt) {
-    if (state.paused) return;
+    if (state.paused || state.levelComplete || state.levelFailed) return;
 
     state.elapsed += dt;
 
