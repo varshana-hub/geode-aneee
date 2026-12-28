@@ -804,6 +804,35 @@
       ctx.stroke();
     }
     ctx.setLineDash([]);
+
+    // Animated feed conduits from each tower down to both competing output chutes.
+    for (const tower of towers) {
+      const rightBias = Math.max(0.08, Math.min(0.92, 0.5 + tower.pitchAngle * 0.42));
+      const leftBias = 1 - rightBias;
+
+      // Left chute feed (Resonance Core).
+      const chuteA = chutes[0];
+      ctx.strokeStyle = `rgba(124, 232, 255, ${0.12 + leftBias * 0.45})`;
+      ctx.lineWidth = 1 + leftBias * 2.2;
+      ctx.setLineDash([6, 8]);
+      ctx.lineDashOffset = -state.elapsed * (22 + state.chuteARate * 26);
+      ctx.beginPath();
+      ctx.moveTo(tower.x, tower.hubY + 12);
+      ctx.quadraticCurveTo((tower.x + chuteA.x) / 2, floorY - 38, chuteA.x, chuteA.y - chuteA.height - 6);
+      ctx.stroke();
+
+      // Right chute feed (Forge Vault).
+      const chuteB = chutes[1];
+      ctx.strokeStyle = `rgba(246, 193, 119, ${0.12 + rightBias * 0.45})`;
+      ctx.lineWidth = 1 + rightBias * 2.2;
+      ctx.setLineDash([6, 8]);
+      ctx.lineDashOffset = -state.elapsed * (22 + state.chuteBRate * 26);
+      ctx.beginPath();
+      ctx.moveTo(tower.x, tower.hubY + 12);
+      ctx.quadraticCurveTo((tower.x + chuteB.x) / 2, floorY - 38, chuteB.x, chuteB.y - chuteB.height - 6);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
     ctx.restore();
   }
 
@@ -1105,10 +1134,11 @@
       ctx.fillText(chute.label, chute.x, top + 18);
 
       ctx.fillStyle = "#e6eef8";
-      ctx.font = "600 10.5px 'Segoe UI', system-ui, sans-serif";
-      ctx.fillText(`${count}  (${pct}% `, chute.x - 16, top + 32);
+      ctx.font = "600 10px 'Segoe UI', system-ui, sans-serif";
+      const rateVal = isA ? state.chuteARate : state.chuteBRate;
+      ctx.fillText(`${count}  •  ${rateVal.toFixed(1)}/s  •  ${pct}% `, chute.x - 16, top + 32);
       ctx.fillStyle = statusColor;
-      ctx.fillText(`${statusTextShort})`, chute.x + 30, top + 32);
+      ctx.fillText(statusTextShort, chute.x + 42, top + 32);
 
       ctx.restore();
     }
