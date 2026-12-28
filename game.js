@@ -73,6 +73,7 @@
       angularVelocity: 0.8,
       windFactor: 1.0,
       windSpeed: 3.2,
+      targetWind: 3.2,
       outflowSpeed: 2.6,
       transferRatio: 0.8,
       hue: "cyan",
@@ -89,6 +90,7 @@
       angularVelocity: 0.85,
       windFactor: 1.05,
       windSpeed: 3.4,
+      targetWind: 3.8,
       outflowSpeed: 2.8,
       transferRatio: 0.8,
       hue: "violet",
@@ -895,30 +897,61 @@
       ctx.fill();
       ctx.stroke();
 
-      // Tower ID label, numerical wind speed, and live wind-speed gauge bar on the pedestal.
+      // Tower ID label, status badge, wind-speed gauge with target marker, and current/target readout.
+      const diff = tower.windSpeed - tower.targetWind;
+      let statusLabel = "BALANCED";
+      let statusColor = "#34d399";
+      if (diff < -0.6) {
+        statusLabel = "LOW";
+        statusColor = "#60a5fa";
+      } else if (diff > 0.6) {
+        statusLabel = "HIGH";
+        statusColor = "#f87171";
+      }
+
       ctx.fillStyle = "rgba(230, 238, 248, 0.92)";
       ctx.font = "700 10px 'Segoe UI', system-ui, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(tower.id, 0, mastHeight + 20);
+      ctx.fillText(`${tower.id}  •  `, -18, mastHeight + 20);
+      ctx.fillStyle = statusColor;
+      ctx.fillText(statusLabel, 24, mastHeight + 20);
 
-      const gaugeW = 92;
-      const gaugeH = 7;
+      const gaugeW = 112;
+      const gaugeH = 8;
       const gaugeX = -gaugeW / 2;
       const gaugeY = mastHeight + 25;
-      const fillRatio = Math.max(0.05, Math.min(1, tower.windSpeed / 12));
+      const maxGauge = 10;
+      const fillRatio = Math.max(0.03, Math.min(1, tower.windSpeed / maxGauge));
+      const targetRatio = Math.max(0.05, Math.min(0.95, tower.targetWind / maxGauge));
 
-      ctx.fillStyle = "rgba(10, 15, 24, 0.85)";
-      ctx.strokeStyle = "rgba(142, 163, 190, 0.35)";
+      // Gauge track.
+      ctx.fillStyle = "rgba(10, 15, 24, 0.88)";
+      ctx.strokeStyle = "rgba(142, 163, 190, 0.4)";
       ctx.lineWidth = 1;
       ctx.fillRect(gaugeX, gaugeY, gaugeW, gaugeH);
       ctx.strokeRect(gaugeX, gaugeY, gaugeW, gaugeH);
 
-      ctx.fillStyle = palette.edge;
+      // Gauge fill colored by supply status.
+      ctx.fillStyle = statusColor;
       ctx.fillRect(gaugeX + 1, gaugeY + 1, (gaugeW - 2) * fillRatio, gaugeH - 2);
 
-      ctx.fillStyle = palette.edge;
-      ctx.font = "600 10px 'Segoe UI', system-ui, sans-serif";
-      ctx.fillText(`${tower.windSpeed.toFixed(1)} m/s`, 0, gaugeY + 19);
+      // Target wind-speed tick mark.
+      const tickX = gaugeX + gaugeW * targetRatio;
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(tickX, gaugeY - 2);
+      ctx.lineTo(tickX, gaugeY + gaugeH + 2);
+      ctx.stroke();
+
+      // Current / target numerical readout.
+      ctx.fillStyle = "rgba(230, 238, 248, 0.9)";
+      ctx.font = "600 9.5px 'Segoe UI', system-ui, sans-serif";
+      ctx.fillText(
+        `${tower.windSpeed.toFixed(1)} / ${tower.targetWind.toFixed(1)} m/s`,
+        0,
+        gaugeY + 19
+      );
 
       // Rotating quartz-facet cup rotor.
       ctx.save();
