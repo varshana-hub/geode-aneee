@@ -46,7 +46,11 @@
     motes: [],
     chuteA: 0, // Resonance Core
     chuteB: 0, // Forge Vault
+    selectedTowerIndex: 1, // Default to center tower (T-2)
   };
+
+  // Track held keys for smooth continuous angle adjustments.
+  const keys = new Set();
 
   const center = {
     x: ARENA.x + ARENA.width / 2,
@@ -64,6 +68,7 @@
       armLength: 38,
       cupCount: 3,
       rotorAngle: 0.4,
+      pitchAngle: -0.35, // radians (-1.1..+1.1): negative favors left chute, positive favors right
       angularVelocity: 0.7,
       windFactor: 0.92,
       hue: "cyan",
@@ -75,6 +80,7 @@
       armLength: 48,
       cupCount: 4,
       rotorAngle: 1.1,
+      pitchAngle: 0.0,
       angularVelocity: 0.95,
       windFactor: 1.15,
       hue: "violet",
@@ -86,6 +92,7 @@
       armLength: 40,
       cupCount: 3,
       rotorAngle: 2.3,
+      pitchAngle: 0.35,
       angularVelocity: 0.78,
       windFactor: 1.0,
       hue: "amber",
@@ -250,10 +257,38 @@
       : "Running — click the anemometer or press Space to pulse the wind.";
   }
 
+  function getCanvasCoords(event) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: ((event.clientX - rect.left) / rect.width) * LOGICAL_WIDTH,
+      y: ((event.clientY - rect.top) / rect.height) * LOGICAL_HEIGHT,
+    };
+  }
+
+  function selectTower(index) {
+    state.selectedTowerIndex = (index + towers.length) % towers.length;
+    const t = towers[state.selectedTowerIndex];
+    const deg = Math.round((t.pitchAngle * 180) / Math.PI);
+    statusText.textContent = `Selected ${t.id} (Angle: ${deg > 0 ? "+" : ""}${deg}°) — use A/D or Arrow keys to adjust.`;
+  }
+
   // Input listeners.
   btnGust.addEventListener("click", triggerGust);
   btnPause.addEventListener("click", togglePause);
-  canvas.addEventListener("click", triggerGust);
+
+  canvas.addEventListener("click", (event) => {
+    const pos = getCanvasCoords(event);
+    for (let i = 0; i < towers.length; i++) {
+      const t = towers[i];
+      const dx = pos.x - t.x;
+      const dy = pos.y - t.hubY;
+      if (Math.hypot(dx, dy) <= t.armLength + 24) {
+        selectTower(i);
+        return;
+      }
+    }
+    triggerGust();
+  });
 
   window.addEventListener("keydown", (event) => {
     if (event.code === "Space") {
@@ -261,7 +296,32 @@
       triggerGust();
     } else if (event.key.toLowerCase() === "p") {
       togglePause();
+    } else if (event.key === "1") {
+      selectTower(0);
+    } else if (event.key === "2") {
+      selectTower(1);
+    } else if (event.key === "3") {
+      selectTower(2);
+    } else if (event.code === "Tab") {
+      event.preventDefault();
+      selectTower(state.selectedTowerIndex + 1);
+    } else if (
+      event.code === "ArrowLeft" ||
+      event.code === "ArrowRight" ||
+      event.key.toLowerCase() === "a" ||
+      event.key.toLowerCase() === "d"
+    ) {
+      event.preventDefault();
+      keys.add(event.code);
     }
+  });
+
+  window.addEventListener("keyup", (event) => {
+    keys.delete(event.code);
+  });
+
+  window.addEventListener("blur", () => {
+    keys.clear();
   });
 
   // Update simulation.
@@ -277,22 +337,41 @@
       Math.cos(state.elapsed * 0.23) * 0.4;
     state.windSpeed += (targetWind - state.windSpeed) * Math.min(dt * 0.9, 1);
 
-    // Spin each tower's rotor proportionally to its local wind exposure.
+    // Adjust selected tower's rotor pitch angle with A/D or Left/Right arrow keys.
+    const selected = towers[state.selectedTowerIndex];
+    const turnSpeed = 1.65; // rad/s
+    let turnDir = 0;
+    if (keys.has("ArrowLeft") || keys.has("KeyA")) turnDir -= 1;
+    if (keys.has("ArrowRight") || keys.has("KeyD")) turnDir += 1;
+    if (turnDir !== 0) {
+      selected.pitchAngle = Math.max(-1.05, Math.min(1.05, selected.pitchAngle + turnDir * turnSpeed * dt));
+      const deg = Math.round((selected.pitchAngle * 180) / Math.PI);
+      statusText.textContent = `Adjusting ${selected.id} angle: ${deg > 0 ? "+" : ""}${deg}° (A/D or ←/→)`;
+    }
+
+    // Spin each tower's rotor proportionally to its local wind exposure and pitch alignment.
     let totalOmega = 0;
+    let chuteARate = 0;
+    let chuteBRate = 0;
     for (const tower of towers) {
-      const localWind = state.windSpeed * tower.windFactor;
+      const alignment = 0.65 + 0.35 * Math.cos(tower.pitchAngle);
+      const localWind = state.windSpeed * tower.windFactor * alignment;
       const targetOmega = localWind * 0.48;
       tower.angularVelocity += (targetOmega - tower.angularVelocity) * Math.min(dt * 3, 1);
       tower.rotorAngle += tower.angularVelocity * dt;
       totalOmega += tower.angularVelocity;
+
+      // Pitch angle smoothly shifts resource output between the left (A) and right (B) chutes.
+      const rightBias = Math.max(0, Math.min(1, 0.5 + tower.pitchAngle * 0.45));
+      chuteBRate += tower.angularVelocity * 0.38 * rightBias;
+      chuteARate += tower.angularVelocity * 0.38 * (1 - rightBias);
     }
 
-    // Basic resource accumulation split between the two competing chutes.
-    const quartzGain = totalOmega * 0.38 * dt;
-    state.quartz += quartzGain;
+    // Basic resource accumulation routed to the two competing chutes.
+    state.quartz += totalOmega * 0.38 * dt;
     state.resonance += Math.max(0, state.windSpeed - 2.5) * 0.18 * dt;
-    state.chuteA += quartzGain * 0.55;
-    state.chuteB += quartzGain * 0.45;
+    state.chuteA += chuteARate * dt;
+    state.chuteB += chuteBRate * dt;
 
     // Decay gust flash.
     state.pulseFlash = Math.max(0, state.pulseFlash - dt * 2.5);
@@ -657,12 +736,50 @@
   }
 
   function drawTowers() {
-    for (const tower of towers) {
+    for (let idx = 0; idx < towers.length; idx++) {
+      const tower = towers[idx];
+      const isSelected = idx === state.selectedTowerIndex;
       const palette = getCrystalPalette(tower.hue);
       const mastHeight = floorY - tower.hubY;
 
       ctx.save();
       ctx.translate(tower.x, tower.hubY);
+
+      // Subtle selection reticle & directional angle indicator for the active tower.
+      if (isSelected) {
+        const ringRadius = tower.armLength + 16 + Math.sin(state.elapsed * 4) * 2;
+        ctx.save();
+        ctx.strokeStyle = "rgba(124, 232, 255, 0.72)";
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([6, 5]);
+        ctx.beginPath();
+        ctx.arc(0, 0, ringRadius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Vane / pitch angle arrow pointing downward toward the target chute bias.
+        ctx.save();
+        ctx.rotate(tower.pitchAngle);
+        ctx.strokeStyle = "#f6c177";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, tower.armLength + 2);
+        ctx.lineTo(0, tower.armLength + 20);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(-5, tower.armLength + 14);
+        ctx.lineTo(0, tower.armLength + 21);
+        ctx.lineTo(5, tower.armLength + 14);
+        ctx.stroke();
+        ctx.restore();
+
+        const deg = Math.round((tower.pitchAngle * 180) / Math.PI);
+        ctx.fillStyle = "#e6eef8";
+        ctx.font = "600 10px 'Segoe UI', system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(`${deg > 0 ? "+" : ""}${deg}°`, 0, -ringRadius - 6);
+        ctx.restore();
+      }
 
       // Subtle floor glow beneath the tower base.
       const floorGlow = ctx.createRadialGradient(0, mastHeight + 4, 6, 0, mastHeight + 4, 62);
@@ -835,7 +952,7 @@
     ctx.font = "600 12px 'Segoe UI', system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.fillText(
-      "GEODE HOLLOW ARENA  •  CLICK OR PRESS SPACE FOR A GUST",
+      "CLICK ROTOR TO SELECT  •  A/D OR ←/→ ADJUST ANGLE  •  1-3 / TAB SWITCH  •  SPACE GUST",
       center.x,
       ARENA.y - 16
     );
