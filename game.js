@@ -47,6 +47,9 @@
     chuteA: 0, // Resonance Core
     chuteB: 0, // Forge Vault
     selectedTowerIndex: 0, // Default to Node 1 (T-1)
+    balanceTimer: 0,
+    balanceGoal: 2.0, // seconds all towers must remain balanced
+    levelComplete: false,
   };
 
   // Track held keys for smooth continuous angle adjustments.
@@ -385,6 +388,18 @@
       chuteARate += tower.angularVelocity * 0.38 * (1 - rightBias);
     }
     state.avgWindSpeed = totalTowerWind / towers.length;
+
+    // Check main objective: all towers within ±0.6 m/s of their target wind speed.
+    const allBalanced = towers.every((t) => Math.abs(t.windSpeed - t.targetWind) <= 0.6);
+    if (allBalanced) {
+      state.balanceTimer = Math.min(state.balanceGoal, state.balanceTimer + dt);
+      if (state.balanceTimer >= state.balanceGoal && !state.levelComplete) {
+        state.levelComplete = true;
+        statusText.textContent = "Level 1 Complete! All towers are balanced.";
+      }
+    } else if (!state.levelComplete) {
+      state.balanceTimer = Math.max(0, state.balanceTimer - dt * 1.2);
+    }
 
     // Basic resource accumulation routed to the two competing chutes.
     state.quartz += totalOmega * 0.38 * dt;
@@ -1078,6 +1093,37 @@
       center.x,
       ARENA.y - 16
     );
+
+    if (state.levelComplete) {
+      ctx.fillStyle = "rgba(16, 48, 38, 0.9)";
+      ctx.strokeStyle = "#34d399";
+      ctx.lineWidth = 2;
+      roundedRectPath(center.x - 165, ARENA.y + 18, 330, 44, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#34d399";
+      ctx.font = "700 14px 'Segoe UI', system-ui, sans-serif";
+      ctx.fillText("✓  ALL TOWERS BALANCED!", center.x, ARENA.y + 40);
+      ctx.fillStyle = "#d1fae5";
+      ctx.font = "500 11px 'Segoe UI', system-ui, sans-serif";
+      ctx.fillText("Objective Complete — Level 1 Cleared", center.x, ARENA.y + 54);
+    } else if (state.balanceTimer > 0.05) {
+      const pct = Math.min(1, state.balanceTimer / state.balanceGoal);
+      const bw = 200;
+      const bx = center.x - bw / 2;
+      const by = ARENA.y + 20;
+      ctx.fillStyle = "rgba(10, 15, 24, 0.85)";
+      ctx.strokeStyle = "#34d399";
+      ctx.lineWidth = 1.2;
+      ctx.fillRect(bx, by, bw, 10);
+      ctx.strokeRect(bx, by, bw, 10);
+      ctx.fillStyle = "#34d399";
+      ctx.fillRect(bx + 1, by + 1, (bw - 2) * pct, 8);
+      ctx.fillStyle = "#d1fae5";
+      ctx.font = "600 10px 'Segoe UI', system-ui, sans-serif";
+      ctx.fillText("LOCKING BALANCE...", center.x, by + 23);
+    }
 
     if (state.paused) {
       ctx.fillStyle = "rgba(8, 11, 18, 0.58)";
