@@ -1265,13 +1265,14 @@
       ctx.stroke();
 
       // Tower ID label, status badge, wind-speed gauge with target marker, and current/target readout.
+      const towerTol = state.level === 2 ? 0.9 : 1.2;
       const diff = tower.windSpeed - tower.targetWind;
       let statusLabel = "BALANCED";
       let statusColor = "#34d399";
-      if (diff < -0.6) {
+      if (diff < -towerTol) {
         statusLabel = "LOW";
         statusColor = "#60a5fa";
-      } else if (diff > 0.6) {
+      } else if (diff > towerTol) {
         statusLabel = "HIGH";
         statusColor = "#f87171";
       }
@@ -1328,8 +1329,8 @@
         ctx.rotate((i * Math.PI * 2) / tower.cupCount);
 
         // Rotor arm strut.
-        ctx.strokeStyle = "#8aa5cc";
-        ctx.lineWidth = 2.2;
+        ctx.strokeStyle = "#b8cce6";
+        ctx.lineWidth = 2.8;
         ctx.beginPath();
         ctx.moveTo(0, 0);
         ctx.lineTo(tower.armLength, 0);
@@ -1339,7 +1340,7 @@
         ctx.translate(tower.armLength, 0);
         ctx.fillStyle = palette.body;
         ctx.strokeStyle = palette.edge;
-        ctx.lineWidth = 1.4;
+        ctx.lineWidth = 1.9;
         ctx.beginPath();
         ctx.moveTo(-7, -11);
         ctx.lineTo(10, -4);
@@ -1392,12 +1393,14 @@
       const share = isA ? state.chuteAShare : state.chuteBShare;
       const pct = Math.round(share * 100);
 
+      const minShare = state.level === 2 ? 0.3 : 0.25;
+      const maxShare = state.level === 2 ? 0.7 : 0.75;
       let statusTextShort = "BALANCED";
       let statusColor = "#34d399";
-      if (share < 0.35) {
+      if (share < minShare) {
         statusTextShort = "LOW";
         statusColor = "#60a5fa";
-      } else if (share > 0.65) {
+      } else if (share > maxShare) {
         statusTextShort = "HIGH";
         statusColor = "#f87171";
       }
