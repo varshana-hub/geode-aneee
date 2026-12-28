@@ -374,14 +374,16 @@
       tower.pitchAngle += (tower.targetPitchAngle - tower.pitchAngle) * Math.min(dt * 12, 1);
 
       const alignment = 0.65 + 0.35 * Math.cos(tower.pitchAngle);
-      // Local inflow blends ambient wind with the upstream tower's outflow wake.
-      const ambientShare = i === 0 ? state.windSpeed : state.windSpeed * 0.55 + upstreamOutflow * 0.45;
+      // Local inflow blends ambient wind with the angle-modulated outflow of the upstream tower.
+      const ambientShare = i === 0 ? state.windSpeed : state.windSpeed * 0.42 + upstreamOutflow * 0.58;
       const targetLocalWind = ambientShare * tower.windFactor;
       tower.windSpeed += (targetLocalWind - tower.windSpeed) * Math.min(dt * 2.5, 1);
 
-      // Rotor harvests a fraction of the local wind depending on its alignment angle.
+      // Rotor angle controls how much wind is forwarded downstream (positive angle boosts forward transfer).
+      const forwardTransfer = Math.max(0.35, Math.min(1.25, 0.8 + tower.pitchAngle * 0.42));
       const harvestedWind = tower.windSpeed * alignment;
-      tower.outflowSpeed = Math.max(0.4, tower.windSpeed - harvestedWind * 0.22);
+      tower.outflowSpeed = Math.max(0.4, (tower.windSpeed - harvestedWind * 0.18) * forwardTransfer);
+      tower.transferRatio = forwardTransfer;
       upstreamOutflow = tower.outflowSpeed;
 
       const targetOmega = harvestedWind * 0.48;
@@ -390,8 +392,8 @@
       totalOmega += tower.angularVelocity;
       totalTowerWind += tower.windSpeed;
 
-      // Pitch angle smoothly shifts resource output between the left (A) and right (B) chutes.
-      const rightBias = Math.max(0, Math.min(1, 0.5 + tower.pitchAngle * 0.45));
+      // Pitch angle strongly steers resource output between the left (A) and right (B) chutes.
+      const rightBias = Math.max(0.08, Math.min(0.92, 0.5 + tower.pitchAngle * 0.42));
       chuteBRate += tower.angularVelocity * 0.38 * rightBias;
       chuteARate += tower.angularVelocity * 0.38 * (1 - rightBias);
     }
@@ -765,6 +767,29 @@
     ctx.restore();
   }
 
+  function drawWindLinks() {
+    ctx.save();
+    for (let i = 0; i < towers.length - 1; i++) {
+      const from = towers[i];
+      const to = towers[i + 1];
+      const strength = Math.max(0.2, Math.min(1, (from.transferRatio ?? 0.8) / 1.25));
+
+      ctx.strokeStyle = `rgba(124, 232, 255, ${0.18 + strength * 0.48})`;
+      ctx.lineWidth = 1.5 + strength * 2.5;
+      ctx.setLineDash([8, 8]);
+      ctx.lineDashOffset = -state.elapsed * (30 + from.outflowSpeed * 12);
+
+      const midX = (from.x + to.x) / 2;
+      const midY = Math.min(from.hubY, to.hubY) - 22;
+      ctx.beginPath();
+      ctx.moveTo(from.x, from.hubY);
+      ctx.quadraticCurveTo(midX, midY, to.x, to.hubY);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
   function drawTowers() {
     for (let idx = 0; idx < towers.length; idx++) {
       const tower = towers[idx];
@@ -1055,6 +1080,7 @@
     drawArenaInterior();
     drawCrystalFormations();
     drawArenaBoundary();
+    drawWindLinks();
     drawTowers();
     drawChutes();
     drawCanvasOverlay();
