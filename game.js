@@ -561,9 +561,14 @@
       state.chuteBShare = chuteBRate / totalRate;
     }
 
-    // Check main objective: all towers balanced AND neither chute starved or overloaded (35%..65%).
-    const allTowersBalanced = towers.every((t) => Math.abs(t.windSpeed - t.targetWind) <= 0.6);
-    const chutesBalanced = state.chuteAShare >= 0.35 && state.chuteAShare <= 0.65;
+    // Check main objective with stricter tolerances in Level 2.
+    const towerTol = state.level === 2 ? 0.45 : 0.6;
+    const minShare = state.level === 2 ? 0.4 : 0.35;
+    const maxShare = state.level === 2 ? 0.6 : 0.65;
+    state.balanceGoal = state.level === 2 ? 3.0 : 2.0;
+
+    const allTowersBalanced = towers.every((t) => Math.abs(t.windSpeed - t.targetWind) <= towerTol);
+    const chutesBalanced = state.chuteAShare >= minShare && state.chuteAShare <= maxShare;
     const allBalanced = allTowersBalanced && chutesBalanced;
     if (allBalanced) {
       state.balanceTimer = Math.min(state.balanceGoal, state.balanceTimer + dt);
@@ -1480,21 +1485,32 @@
       );
     } else {
       // Compact objective progress checklist in the top-left of the arena.
-      const towersOk = towers.every((t) => Math.abs(t.windSpeed - t.targetWind) <= 0.6);
-      const chutesOk = state.chuteAShare >= 0.35 && state.chuteAShare <= 0.65;
+      const towerTol = state.level === 2 ? 0.45 : 0.6;
+      const minShare = state.level === 2 ? 0.4 : 0.35;
+      const maxShare = state.level === 2 ? 0.6 : 0.65;
+      const towersOk = towers.every((t) => Math.abs(t.windSpeed - t.targetWind) <= towerTol);
+      const chutesOk = state.chuteAShare >= minShare && state.chuteAShare <= maxShare;
       ctx.textAlign = "left";
       ctx.fillStyle = "rgba(10, 15, 24, 0.72)";
       ctx.strokeStyle = "rgba(142, 163, 190, 0.25)";
       ctx.lineWidth = 1;
-      roundedRectPath(ARENA.x + 14, ARENA.y + 66, 178, 44, 7);
+      roundedRectPath(ARENA.x + 14, ARENA.y + 66, 196, 44, 7);
       ctx.fill();
       ctx.stroke();
 
       ctx.font = "600 10px 'Segoe UI', system-ui, sans-serif";
       ctx.fillStyle = towersOk ? "#34d399" : "#94a3b8";
-      ctx.fillText(`${towersOk ? "✓" : "○"} Tower Gauges Balanced`, ARENA.x + 24, ARENA.y + 84);
+      ctx.fillText(
+        `${towersOk ? "✓" : "○"} Gauges (±${towerTol.toFixed(2)} m/s)`,
+        ARENA.x + 24,
+        ARENA.y + 84
+      );
       ctx.fillStyle = chutesOk ? "#34d399" : "#94a3b8";
-      ctx.fillText(`${chutesOk ? "✓" : "○"} Chute Split (35–65%)`, ARENA.x + 24, ARENA.y + 100);
+      ctx.fillText(
+        `${chutesOk ? "✓" : "○"} Chutes (${Math.round(minShare * 100)}–${Math.round(maxShare * 100)}%)`,
+        ARENA.x + 24,
+        ARENA.y + 100
+      );
       ctx.textAlign = "center";
 
       if (state.balanceTimer > 0.05) {
