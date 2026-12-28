@@ -68,7 +68,8 @@
       armLength: 38,
       cupCount: 3,
       rotorAngle: 0.4,
-      pitchAngle: -0.35, // radians (-1.1..+1.1): negative favors left chute, positive favors right
+      pitchAngle: -0.35, // radians (-1.05..+1.05): negative favors left chute, positive favors right
+      targetPitchAngle: -0.35,
       angularVelocity: 0.7,
       windFactor: 0.92,
       hue: "cyan",
@@ -81,6 +82,7 @@
       cupCount: 4,
       rotorAngle: 1.1,
       pitchAngle: 0.0,
+      targetPitchAngle: 0.0,
       angularVelocity: 0.95,
       windFactor: 1.15,
       hue: "violet",
@@ -93,6 +95,7 @@
       cupCount: 3,
       rotorAngle: 2.3,
       pitchAngle: 0.35,
+      targetPitchAngle: 0.35,
       angularVelocity: 0.78,
       windFactor: 1.0,
       hue: "amber",
@@ -337,15 +340,18 @@
       Math.cos(state.elapsed * 0.23) * 0.4;
     state.windSpeed += (targetWind - state.windSpeed) * Math.min(dt * 0.9, 1);
 
-    // Adjust selected tower's rotor pitch angle with A/D or Left/Right arrow keys.
+    // Adjust selected tower's target rotor angle with A/D or Left/Right arrow keys.
     const selected = towers[state.selectedTowerIndex];
-    const turnSpeed = 1.65; // rad/s
+    const turnSpeed = 1.9; // rad/s
     let turnDir = 0;
     if (keys.has("ArrowLeft") || keys.has("KeyA")) turnDir -= 1;
     if (keys.has("ArrowRight") || keys.has("KeyD")) turnDir += 1;
     if (turnDir !== 0) {
-      selected.pitchAngle = Math.max(-1.05, Math.min(1.05, selected.pitchAngle + turnDir * turnSpeed * dt));
-      const deg = Math.round((selected.pitchAngle * 180) / Math.PI);
+      selected.targetPitchAngle = Math.max(
+        -1.05,
+        Math.min(1.05, selected.targetPitchAngle + turnDir * turnSpeed * dt)
+      );
+      const deg = Math.round((selected.targetPitchAngle * 180) / Math.PI);
       statusText.textContent = `Adjusting ${selected.id} angle: ${deg > 0 ? "+" : ""}${deg}° (A/D or ←/→)`;
     }
 
@@ -354,6 +360,9 @@
     let chuteARate = 0;
     let chuteBRate = 0;
     for (const tower of towers) {
+      // Smoothly ease current pitchAngle toward targetPitchAngle.
+      tower.pitchAngle += (tower.targetPitchAngle - tower.pitchAngle) * Math.min(dt * 12, 1);
+
       const alignment = 0.65 + 0.35 * Math.cos(tower.pitchAngle);
       const localWind = state.windSpeed * tower.windFactor * alignment;
       const targetOmega = localWind * 0.48;
@@ -745,9 +754,41 @@
       ctx.save();
       ctx.translate(tower.x, tower.hubY);
 
+      // Protractor arc & angle readout shown on every tower (highlighted when selected).
+      const arcRadius = tower.armLength + 16;
+      const deg = Math.round((tower.pitchAngle * 180) / Math.PI);
+      ctx.save();
+      ctx.strokeStyle = isSelected ? "rgba(124, 232, 255, 0.5)" : "rgba(142, 163, 190, 0.2)";
+      ctx.lineWidth = isSelected ? 2 : 1.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, arcRadius, Math.PI / 2 - 1.05, Math.PI / 2 + 1.05);
+      ctx.stroke();
+
+      // Current angle marker dot along the protractor arc.
+      const markerAngle = Math.PI / 2 + tower.pitchAngle;
+      ctx.fillStyle = isSelected ? "#f6c177" : palette.edge;
+      ctx.beginPath();
+      ctx.arc(
+        Math.cos(markerAngle) * arcRadius,
+        Math.sin(markerAngle) * arcRadius,
+        isSelected ? 4 : 2.8,
+        0,
+        Math.PI * 2
+      );
+      ctx.fill();
+
+      // Compact degree label above each rotor.
+      ctx.fillStyle = isSelected ? "#e6eef8" : "rgba(190, 210, 235, 0.7)";
+      ctx.font = isSelected
+        ? "600 10px 'Segoe UI', system-ui, sans-serif"
+        : "500 9px 'Segoe UI', system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(`${deg > 0 ? "+" : ""}${deg}°`, 0, -arcRadius - 6);
+      ctx.restore();
+
       // Subtle selection reticle & directional angle indicator for the active tower.
       if (isSelected) {
-        const ringRadius = tower.armLength + 16 + Math.sin(state.elapsed * 4) * 2;
+        const ringRadius = arcRadius + Math.sin(state.elapsed * 4) * 2;
         ctx.save();
         ctx.strokeStyle = "rgba(124, 232, 255, 0.72)";
         ctx.lineWidth = 1.8;
@@ -772,12 +813,6 @@
         ctx.lineTo(5, tower.armLength + 14);
         ctx.stroke();
         ctx.restore();
-
-        const deg = Math.round((tower.pitchAngle * 180) / Math.PI);
-        ctx.fillStyle = "#e6eef8";
-        ctx.font = "600 10px 'Segoe UI', system-ui, sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText(`${deg > 0 ? "+" : ""}${deg}°`, 0, -ringRadius - 6);
         ctx.restore();
       }
 
@@ -864,7 +899,10 @@
         ctx.fill();
         ctx.stroke();
 
-        // Lit inner facet.
+        // Lit inner facet with rotation-based specular shimmer.
+        const shimmer = 0.25 + 0.55 * Math.max(0, Math.sin(tower.rotorAngle + (i * Math.PI * 2) / tower.cupCount));
+        ctx.save();
+        ctx.globalAlpha = shimmer;
         ctx.fillStyle = palette.light;
         ctx.beginPath();
         ctx.moveTo(-2, -6);
@@ -872,6 +910,7 @@
         ctx.lineTo(1, 6);
         ctx.closePath();
         ctx.fill();
+        ctx.restore();
 
         ctx.restore();
       }
