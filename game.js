@@ -494,7 +494,7 @@
     state.balanceTimer = 0;
     state.levelComplete = false;
     state.levelFailed = false;
-    state.timeRemaining = level === 2 ? 120 : 90;
+    state.timeRemaining = level === 2 ? 150 : 120;
     state.selectedTowerIndex = 0;
     statusText.textContent = `Level ${level} ready — select a rotor and balance the wind!`;
   }
@@ -624,11 +624,11 @@
       state.chuteBShare = chuteBRate / totalRate;
     }
 
-    // Check main objective with stricter tolerances in Level 2.
-    const towerTol = state.level === 2 ? 0.45 : 0.6;
-    const minShare = state.level === 2 ? 0.4 : 0.35;
-    const maxShare = state.level === 2 ? 0.6 : 0.65;
-    state.balanceGoal = state.level === 2 ? 3.0 : 2.0;
+    // Check main objective with friendly, forgiving tolerances.
+    const towerTol = state.level === 2 ? 0.9 : 1.2;
+    const minShare = state.level === 2 ? 0.3 : 0.25;
+    const maxShare = state.level === 2 ? 0.7 : 0.75;
+    state.balanceGoal = state.level === 2 ? 2.0 : 1.5;
 
     const allTowersBalanced = towers.every((t) => Math.abs(t.windSpeed - t.targetWind) <= towerTol);
     const chutesBalanced = state.chuteAShare >= minShare && state.chuteAShare <= maxShare;
@@ -664,11 +664,11 @@
         for (const tower of towers) {
           const dist = Math.hypot(shard.x - tower.x, shard.y - tower.hubY);
           if (dist < shard.radius + tower.armLength * 0.55) {
-            shard.hitCooldown = 0.9;
-            tower.windSpeed = Math.max(0.6, tower.windSpeed - 1.1);
+            shard.hitCooldown = 1.5;
+            tower.windSpeed = Math.max(0.8, tower.windSpeed - 0.6);
             tower.hitFlash = 1;
             playTone(440, 0.18, "triangle", 0.06, 180);
-            statusText.textContent = `Resonant shard disrupted ${tower.id}! Rebalance its flow.`;
+            statusText.textContent = `Resonant shard nudged ${tower.id}! Gently rebalance.`;
             break;
           }
         }
@@ -1576,9 +1576,9 @@
       );
     } else {
       // Compact objective progress checklist in the top-left of the arena.
-      const towerTol = state.level === 2 ? 0.45 : 0.6;
-      const minShare = state.level === 2 ? 0.4 : 0.35;
-      const maxShare = state.level === 2 ? 0.6 : 0.65;
+      const towerTol = state.level === 2 ? 0.9 : 1.2;
+      const minShare = state.level === 2 ? 0.3 : 0.25;
+      const maxShare = state.level === 2 ? 0.7 : 0.75;
       const towersOk = towers.every((t) => Math.abs(t.windSpeed - t.targetWind) <= towerTol);
       const chutesOk = state.chuteAShare >= minShare && state.chuteAShare <= maxShare;
       ctx.textAlign = "left";
