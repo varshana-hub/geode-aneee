@@ -35,6 +35,7 @@
 
   // Core game state.
   const state = {
+    level: 1,
     paused: false,
     elapsed: 0,
     windSpeed: 3.2, // m/s
@@ -66,43 +67,126 @@
 
   const floorY = ARENA.y + ARENA.height - 48;
 
-  // Level 1: two connected wind nodes inside the playable arena.
-  const towers = [
-    {
-      id: "NODE 1",
-      x: ARENA.x + ARENA.width * 0.3,
-      hubY: floorY - 160,
-      armLength: 48,
-      cupCount: 3,
-      rotorAngle: 0.4,
-      pitchAngle: 0.0, // radians (-1.05..+1.05): negative favors left chute, positive boosts Node 2 & right chute
-      targetPitchAngle: 0.0,
-      angularVelocity: 0.8,
-      windFactor: 1.0,
-      windSpeed: 3.2,
-      targetWind: 3.2,
-      outflowSpeed: 2.6,
-      transferRatio: 0.8,
-      hue: "cyan",
-    },
-    {
-      id: "NODE 2",
-      x: ARENA.x + ARENA.width * 0.7,
-      hubY: floorY - 160,
-      armLength: 48,
-      cupCount: 4,
-      rotorAngle: 1.1,
-      pitchAngle: 0.0,
-      targetPitchAngle: 0.0,
-      angularVelocity: 0.85,
-      windFactor: 1.05,
-      windSpeed: 3.4,
-      targetWind: 3.8,
-      outflowSpeed: 2.8,
-      transferRatio: 0.8,
-      hue: "violet",
-    },
-  ];
+  function createLevelTowers(level) {
+    if (level === 2) {
+      return [
+        {
+          id: "NODE 1",
+          x: ARENA.x + ARENA.width * 0.18,
+          hubY: floorY - 152,
+          armLength: 42,
+          cupCount: 3,
+          rotorAngle: 0.2,
+          pitchAngle: 0.0,
+          targetPitchAngle: 0.0,
+          angularVelocity: 0.75,
+          windFactor: 1.0,
+          windSpeed: 3.2,
+          targetWind: 3.2,
+          outflowSpeed: 2.6,
+          transferRatio: 0.8,
+          hue: "cyan",
+          linksTo: [1, 2],
+        },
+        {
+          id: "NODE 2",
+          x: ARENA.x + ARENA.width * 0.44,
+          hubY: floorY - 210,
+          armLength: 40,
+          cupCount: 4,
+          rotorAngle: 1.0,
+          pitchAngle: -0.25,
+          targetPitchAngle: -0.25,
+          angularVelocity: 0.85,
+          windFactor: 1.08,
+          windSpeed: 3.5,
+          targetWind: 3.6,
+          outflowSpeed: 2.8,
+          transferRatio: 0.7,
+          hue: "violet",
+          linksTo: [3],
+        },
+        {
+          id: "NODE 3",
+          x: ARENA.x + ARENA.width * 0.56,
+          hubY: floorY - 118,
+          armLength: 38,
+          cupCount: 3,
+          rotorAngle: 2.1,
+          pitchAngle: 0.25,
+          targetPitchAngle: 0.25,
+          angularVelocity: 0.72,
+          windFactor: 0.96,
+          windSpeed: 3.0,
+          targetWind: 3.4,
+          outflowSpeed: 2.4,
+          transferRatio: 0.9,
+          hue: "amber",
+          linksTo: [3],
+        },
+        {
+          id: "NODE 4",
+          x: ARENA.x + ARENA.width * 0.82,
+          hubY: floorY - 160,
+          armLength: 44,
+          cupCount: 4,
+          rotorAngle: 0.8,
+          pitchAngle: 0.0,
+          targetPitchAngle: 0.0,
+          angularVelocity: 0.9,
+          windFactor: 1.12,
+          windSpeed: 3.6,
+          targetWind: 3.8,
+          outflowSpeed: 2.9,
+          transferRatio: 0.8,
+          hue: "cyan",
+          linksTo: [],
+        },
+      ];
+    }
+
+    // Level 1: two connected wind nodes inside the playable arena.
+    return [
+      {
+        id: "NODE 1",
+        x: ARENA.x + ARENA.width * 0.3,
+        hubY: floorY - 160,
+        armLength: 48,
+        cupCount: 3,
+        rotorAngle: 0.4,
+        pitchAngle: 0.0,
+        targetPitchAngle: 0.0,
+        angularVelocity: 0.8,
+        windFactor: 1.0,
+        windSpeed: 3.2,
+        targetWind: 3.2,
+        outflowSpeed: 2.6,
+        transferRatio: 0.8,
+        hue: "cyan",
+        linksTo: [1],
+      },
+      {
+        id: "NODE 2",
+        x: ARENA.x + ARENA.width * 0.7,
+        hubY: floorY - 160,
+        armLength: 48,
+        cupCount: 4,
+        rotorAngle: 1.1,
+        pitchAngle: 0.0,
+        targetPitchAngle: 0.0,
+        angularVelocity: 0.85,
+        windFactor: 1.05,
+        windSpeed: 3.4,
+        targetWind: 3.8,
+        outflowSpeed: 2.8,
+        transferRatio: 0.8,
+        hue: "violet",
+        linksTo: [],
+      },
+    ];
+  }
+
+  let towers = createLevelTowers(1);
 
   // Two competing output chutes at the bottom of the arena.
   const chutes = [
@@ -295,7 +379,9 @@
     triggerGust();
   });
 
-  function resetLevel() {
+  function loadLevel(level) {
+    state.level = level;
+    towers = createLevelTowers(level);
     state.elapsed = 0;
     state.windSpeed = state.baseWind;
     state.quartz = 0;
@@ -307,11 +393,11 @@
     state.balanceTimer = 0;
     state.levelComplete = false;
     state.selectedTowerIndex = 0;
-    towers[0].pitchAngle = 0;
-    towers[0].targetPitchAngle = 0;
-    towers[1].pitchAngle = 0;
-    towers[1].targetPitchAngle = 0;
-    statusText.textContent = "Level 1 reset — select a rotor and balance the wind!";
+    statusText.textContent = `Level ${level} loaded — select a rotor and balance the wind!`;
+  }
+
+  function resetLevel() {
+    loadLevel(state.level);
   }
 
   window.addEventListener("keydown", (event) => {
@@ -322,10 +408,13 @@
       togglePause();
     } else if (event.key.toLowerCase() === "r") {
       resetLevel();
-    } else if (event.key === "1") {
-      selectTower(0);
-    } else if (event.key === "2") {
-      selectTower(1);
+    } else if (event.key.toLowerCase() === "n" && state.level === 1) {
+      loadLevel(2);
+    } else if (event.key.toLowerCase() === "l") {
+      loadLevel(state.level === 1 ? 2 : 1);
+    } else if (event.key === "1" || event.key === "2" || event.key === "3" || event.key === "4") {
+      const idx = Number(event.key) - 1;
+      if (idx < towers.length) selectTower(idx);
     } else if (event.code === "Tab") {
       event.preventDefault();
       selectTower(state.selectedTowerIndex + 1);
@@ -807,22 +896,26 @@
 
   function drawWindLinks() {
     ctx.save();
-    for (let i = 0; i < towers.length - 1; i++) {
+    for (let i = 0; i < towers.length; i++) {
       const from = towers[i];
-      const to = towers[i + 1];
-      const strength = Math.max(0.2, Math.min(1, (from.transferRatio ?? 0.8) / 1.25));
+      const targets = from.linksTo || [];
+      for (const targetIdx of targets) {
+        const to = towers[targetIdx];
+        if (!to) continue;
+        const strength = Math.max(0.2, Math.min(1, (from.transferRatio ?? 0.8) / 1.25));
 
-      ctx.strokeStyle = `rgba(124, 232, 255, ${0.18 + strength * 0.48})`;
-      ctx.lineWidth = 1.5 + strength * 2.5;
-      ctx.setLineDash([8, 8]);
-      ctx.lineDashOffset = -state.elapsed * (30 + from.outflowSpeed * 12);
+        ctx.strokeStyle = `rgba(124, 232, 255, ${0.18 + strength * 0.48})`;
+        ctx.lineWidth = 1.5 + strength * 2.5;
+        ctx.setLineDash([8, 8]);
+        ctx.lineDashOffset = -state.elapsed * (30 + from.outflowSpeed * 12);
 
-      const midX = (from.x + to.x) / 2;
-      const midY = Math.min(from.hubY, to.hubY) - 22;
-      ctx.beginPath();
-      ctx.moveTo(from.x, from.hubY);
-      ctx.quadraticCurveTo(midX, midY, to.x, to.hubY);
-      ctx.stroke();
+        const midX = (from.x + to.x) / 2;
+        const midY = (from.hubY + to.hubY) / 2 - 22;
+        ctx.beginPath();
+        ctx.moveTo(from.x, from.hubY);
+        ctx.quadraticCurveTo(midX, midY, to.x, to.hubY);
+        ctx.stroke();
+      }
     }
     ctx.setLineDash([]);
 
@@ -1191,12 +1284,20 @@
 
       ctx.fillStyle = "#7ce8ff";
       ctx.font = "700 10.5px 'Segoe UI', system-ui, sans-serif";
-      ctx.fillText("LEVEL 1  •  BALANCE THE TWO-NODE ANEMOMETER", center.x, cardY + 16);
+      ctx.fillText(
+        state.level === 1
+          ? "LEVEL 1  •  BALANCE THE TWO-NODE ANEMOMETER"
+          : "LEVEL 2  •  ADVANCED 4-NODE GEODE HOLLOW",
+        center.x,
+        cardY + 16
+      );
 
       ctx.fillStyle = "rgba(230, 238, 248, 0.85)";
       ctx.font = "500 10px 'Segoe UI', system-ui, sans-serif";
       ctx.fillText(
-        "1. Click a rotor (or press 1/2/Tab)   2. Tilt with A/D or ←/→   3. Keep both gauges & chutes BALANCED (35–65%)",
+        state.level === 1
+          ? "1. Click a rotor (1/2/Tab)   2. Tilt with A/D or ←/→   3. Press L for Level 2"
+          : "1. Select NODE 1–4 (or Tab)   2. Tune cross-linked flow   3. Balance all gauges & chutes",
         center.x,
         cardY + 32
       );
@@ -1220,7 +1321,7 @@
 
       ctx.fillStyle = "#34d399";
       ctx.font = "700 22px 'Segoe UI', system-ui, sans-serif";
-      ctx.fillText("LEVEL 1 COMPLETE", center.x, cy + 44);
+      ctx.fillText(`LEVEL ${state.level} COMPLETE`, center.x, cy + 44);
 
       ctx.fillStyle = "#d1fae5";
       ctx.font = "500 12px 'Segoe UI', system-ui, sans-serif";
@@ -1231,7 +1332,7 @@
       const pctA = Math.round(state.chuteAShare * 100);
       const pctB = Math.round(state.chuteBShare * 100);
       ctx.fillText(
-        `NODE 1: ${towers[0].windSpeed.toFixed(1)} m/s   •   NODE 2: ${towers[1].windSpeed.toFixed(1)} m/s`,
+        `${towers.length} Nodes Balanced   •   Avg Wind: ${(state.avgWindSpeed ?? state.windSpeed).toFixed(1)} m/s`,
         center.x,
         cy + 106
       );
@@ -1248,7 +1349,11 @@
 
       ctx.fillStyle = "#7ce8ff";
       ctx.font = "600 11.5px 'Segoe UI', system-ui, sans-serif";
-      ctx.fillText("Press R to Replay Level 1", center.x, cy + 178);
+      ctx.fillText(
+        state.level === 1 ? "Press N for Level 2   •   R to Replay" : "Press R to Replay   •   L for Level 1",
+        center.x,
+        cy + 178
+      );
     } else {
       // Compact objective progress checklist in the top-left of the arena.
       const towersOk = towers.every((t) => Math.abs(t.windSpeed - t.targetWind) <= 0.6);
