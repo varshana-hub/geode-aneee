@@ -58,6 +58,8 @@
     levelComplete: false,
     levelFailed: false,
     timeRemaining: 90,
+    hasAdjusted: false,
+    level1Cleared: false,
   };
 
   // Track held keys for smooth continuous angle adjustments.
@@ -80,8 +82,8 @@
           armLength: 42,
           cupCount: 3,
           rotorAngle: 0.2,
-          pitchAngle: 0.0,
-          targetPitchAngle: 0.0,
+          pitchAngle: -0.8,
+          targetPitchAngle: -0.8,
           angularVelocity: 0.75,
           windFactor: 1.0,
           windSpeed: 3.2,
@@ -148,7 +150,7 @@
       ];
     }
 
-    // Level 1: two connected wind nodes inside the playable arena.
+    // Level 1: two connected wind nodes starting off-balance so the player must adjust them.
     return [
       {
         id: "NODE 1",
@@ -157,8 +159,8 @@
         armLength: 48,
         cupCount: 3,
         rotorAngle: 0.4,
-        pitchAngle: 0.0,
-        targetPitchAngle: 0.0,
+        pitchAngle: -0.85,
+        targetPitchAngle: -0.85,
         angularVelocity: 0.8,
         windFactor: 1.0,
         windSpeed: 3.2,
@@ -494,6 +496,7 @@
     state.balanceTimer = 0;
     state.levelComplete = false;
     state.levelFailed = false;
+    state.hasAdjusted = false;
     state.timeRemaining = level === 2 ? 150 : 120;
     state.selectedTowerIndex = 0;
     statusText.textContent = `Level ${level} ready — select a rotor and balance the wind!`;
@@ -511,9 +514,9 @@
       togglePause();
     } else if (event.key.toLowerCase() === "r") {
       resetLevel();
-    } else if (event.key.toLowerCase() === "n" && state.level === 1) {
+    } else if (event.key.toLowerCase() === "n" && state.level === 1 && state.levelComplete) {
       loadLevel(2);
-    } else if (event.key.toLowerCase() === "l") {
+    } else if (event.key.toLowerCase() === "l" && state.level1Cleared) {
       loadLevel(state.level === 1 ? 2 : 1);
     } else if (event.key === "1" || event.key === "2" || event.key === "3" || event.key === "4") {
       const idx = Number(event.key) - 1;
@@ -569,6 +572,7 @@
     if (keys.has("ArrowLeft") || keys.has("KeyA")) turnDir -= 1;
     if (keys.has("ArrowRight") || keys.has("KeyD")) turnDir += 1;
     if (turnDir !== 0) {
+      state.hasAdjusted = true;
       selected.targetPitchAngle = Math.max(
         -1.05,
         Math.min(1.05, selected.targetPitchAngle + turnDir * turnSpeed * dt)
@@ -632,11 +636,12 @@
 
     const allTowersBalanced = towers.every((t) => Math.abs(t.windSpeed - t.targetWind) <= towerTol);
     const chutesBalanced = state.chuteAShare >= minShare && state.chuteAShare <= maxShare;
-    const allBalanced = allTowersBalanced && chutesBalanced;
+    const allBalanced = state.hasAdjusted && allTowersBalanced && chutesBalanced;
     if (allBalanced) {
       state.balanceTimer = Math.min(state.balanceGoal, state.balanceTimer + dt);
       if (state.balanceTimer >= state.balanceGoal && !state.levelComplete) {
         state.levelComplete = true;
+        if (state.level === 1) state.level1Cleared = true;
         playWinChord();
         statusText.textContent = `Level ${state.level} Complete! All towers and chutes are balanced.`;
       }
