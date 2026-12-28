@@ -55,6 +55,8 @@
     balanceTimer: 0,
     balanceGoal: 2.0, // seconds all towers must remain balanced
     levelComplete: false,
+    levelFailed: false,
+    timeRemaining: 90,
   };
 
   // Track held keys for smooth continuous angle adjustments.
@@ -441,6 +443,8 @@
     state.chuteBShare = 0.5;
     state.balanceTimer = 0;
     state.levelComplete = false;
+    state.levelFailed = false;
+    state.timeRemaining = level === 2 ? 120 : 90;
     state.selectedTowerIndex = 0;
     statusText.textContent = `Level ${level} loaded — select a rotor and balance the wind!`;
   }
@@ -491,6 +495,14 @@
     if (state.paused) return;
 
     state.elapsed += dt;
+
+    if (!state.levelComplete && !state.levelFailed) {
+      state.timeRemaining = Math.max(0, state.timeRemaining - dt);
+      if (state.timeRemaining <= 0) {
+        state.levelFailed = true;
+        statusText.textContent = `Time expired on Level ${state.level}! Press R to retry.`;
+      }
+    }
 
     // Gentle ambient wind oscillation + decay back toward base wind.
     const targetWind =
@@ -1432,7 +1444,33 @@
       );
     }
 
-    if (state.levelComplete) {
+    if (state.levelFailed) {
+      ctx.fillStyle = "rgba(20, 8, 12, 0.78)";
+      ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+
+      const cw = 370;
+      const ch = 166;
+      const cx = center.x - cw / 2;
+      const cy = center.y - ch / 2;
+      ctx.fillStyle = "#261218";
+      ctx.strokeStyle = "#f87171";
+      ctx.lineWidth = 2.5;
+      roundedRectPath(cx, cy, cw, ch, 14);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#f87171";
+      ctx.font = "700 22px 'Segoe UI', system-ui, sans-serif";
+      ctx.fillText("TIME EXPIRED", center.x, cy + 44);
+      ctx.fillStyle = "#fee2e2";
+      ctx.font = "500 12px 'Segoe UI', system-ui, sans-serif";
+      ctx.fillText(`Level ${state.level} balance objective was not completed in time.`, center.x, cy + 74);
+      ctx.fillStyle = "rgba(230, 238, 248, 0.9)";
+      ctx.font = "600 11px 'Segoe UI', system-ui, sans-serif";
+      ctx.fillText(`Progress: ${Math.round((state.balanceTimer / state.balanceGoal) * 100)}%   •   Quartz: ${Math.floor(state.quartz)}`, center.x, cy + 106);
+      ctx.fillStyle = "#7ce8ff";
+      ctx.fillText("Press R to Retry", center.x, cy + 140);
+    } else if (state.levelComplete) {
       // Level Complete overlay screen.
       ctx.fillStyle = "rgba(8, 12, 20, 0.72)";
       ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
@@ -1509,6 +1547,31 @@
       ctx.fillText(
         `${chutesOk ? "✓" : "○"} Chutes (${Math.round(minShare * 100)}–${Math.round(maxShare * 100)}%)`,
         ARENA.x + 24,
+        ARENA.y + 100
+      );
+      ctx.textAlign = "center";
+
+      // Compact top-right level/time/balance status badge.
+      const isBalancedNow = towersOk && chutesOk;
+      ctx.textAlign = "right";
+      ctx.fillStyle = "rgba(10, 15, 24, 0.72)";
+      ctx.strokeStyle = "rgba(142, 163, 190, 0.25)";
+      ctx.lineWidth = 1;
+      roundedRectPath(ARENA.x + ARENA.width - 178, ARENA.y + 66, 164, 44, 7);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = "700 10px 'Segoe UI', system-ui, sans-serif";
+      ctx.fillStyle = state.timeRemaining < 15 ? "#f87171" : "#7ce8ff";
+      ctx.fillText(
+        `LVL ${state.level}  •  ${Math.ceil(state.timeRemaining)}s LEFT`,
+        ARENA.x + ARENA.width - 24,
+        ARENA.y + 84
+      );
+      ctx.fillStyle = isBalancedNow ? "#34d399" : "#f6c177";
+      ctx.fillText(
+        `${isBalancedNow ? "BALANCED" : "UNBALANCED"}  •  ${Math.round((state.balanceTimer / state.balanceGoal) * 100)}%`,
+        ARENA.x + ARENA.width - 24,
         ARENA.y + 100
       );
       ctx.textAlign = "center";
